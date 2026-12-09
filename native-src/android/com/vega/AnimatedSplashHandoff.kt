@@ -192,18 +192,14 @@ internal object AnimatedSplashHandoff {
         return ContextCompat.getColor(activity, R.color.bootsplash_background)
     }
 
+    @Suppress("UNUSED_PARAMETER")
     private fun loadAnimatedDrawable(
         activity: Activity,
         @StyleRes bootTheme: Int,
     ): AnimatedVectorDrawable? {
-        val drawableRes = when (bootTheme) {
-            R.style.BootTheme_Tomato -> R.drawable.bootsplash_animated_tomato
-            R.style.BootTheme_Gray -> R.drawable.bootsplash_animated_gray
-            R.style.BootTheme_Blue -> R.drawable.bootsplash_animated_blue
-            R.style.BootTheme_Lavender -> R.drawable.bootsplash_animated_lavender
-            else -> R.drawable.bootsplash_animated_white
-        }
-        return ContextCompat.getDrawable(activity, drawableRes)?.mutate() as? AnimatedVectorDrawable
+        // Reva uses one static multicolour bitmap splash.
+        // Vega's per-colour animated vectors are removed by splash-vector-resources.js.
+        return null
     }
 
     private fun createSplashContainer(

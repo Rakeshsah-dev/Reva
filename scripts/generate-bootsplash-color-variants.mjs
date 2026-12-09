@@ -45,18 +45,17 @@ for (const density of densities) {
     const filename = `bootsplash_logo_${name}.png`;
     const generated = PNG.sync.write(output);
     fs.writeFileSync(path.join(path.dirname(sourcePath), filename), generated);
-    fs.writeFileSync(
-      path.join(
-        projectRoot,
-        'android',
-        'app',
-        'src',
-        'main',
-        'res',
-        `drawable-${density}`,
-        filename,
-      ),
-      generated,
+    const androidOutputPath = path.join(
+      projectRoot,
+      'android',
+      'app',
+      'src',
+      'main',
+      'res',
+      `drawable-${density}`,
+      filename,
     );
+    fs.mkdirSync(path.dirname(androidOutputPath), {recursive: true});
+    fs.writeFileSync(androidOutputPath, generated);
   }
 }
