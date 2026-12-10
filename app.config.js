@@ -18,20 +18,20 @@ const proxyApiUrl =
   process.env.META_PROXY_URL ||
   '';
 
-module.exports = () => {
+const upstreamConfig = () => {
   const IS_PLAYSTORE = process.env.APP_VARIANT === 'playstore';
   const IS_TV = process.env.EXPO_TV === '1' || process.env.APP_VARIANT === 'tv';
   const HAS_FIREBASE =
     !IS_PLAYSTORE && (hasAndroidGoogleServices || hasIosGooglePlist);
-  const PACKAGE_NAME = IS_PLAYSTORE ? 'vega.app' : 'com.vega';
-  const APP_SCHEME = IS_PLAYSTORE ? 'vegaapp' : 'com.vega';
+  const PACKAGE_NAME = 'com.rakesh.reva';
+  const APP_SCHEME = 'reva';
   const plugins = [
     './plugins/with-custom-native-modules.js',
     './plugins/with-ios-port.js',
       [
         'expo-camera',
         {
-          cameraPermission: 'Allow Vega to scan receiver QR codes.',
+          cameraPermission: 'Allow Reva to scan receiver QR codes.',
           recordAudioAndroid: false,
         },
       ],
@@ -259,4 +259,22 @@ module.exports = () => {
       },
     },
   };
+};
+
+// Reva standalone baseline: do not attach an EAS project or remote OTA.
+module.exports = () => {
+  const {expo} = upstreamConfig();
+  expo.name = 'Reva by Rakesh';
+  expo.displayName = 'Reva by Rakesh';
+  expo.slug = 'reva';
+  expo.icon = './assets/reva/icon.png';
+  expo.updates = {enabled: false};
+  delete expo.runtimeVersion;
+  delete expo.extra.eas;
+  expo.scheme = ['reva', 'vega-cast']; // temporary legacy receiver protocol compatibility
+  expo.plugins = expo.plugins.filter(p => (Array.isArray(p) ? p[0] : p) !== 'expo-dev-client');
+  expo.android.package = 'com.rakesh.reva';
+  expo.android.adaptiveIcon = {foregroundImage: './assets/reva/adaptive-icon.png', backgroundColor: '#000000'};
+  expo.ios.bundleIdentifier = 'com.rakesh.reva';
+  return {expo};
 };
