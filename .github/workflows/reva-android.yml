@@ -37,13 +37,15 @@ jobs:
       - name: Validate source syntax
         run: node scripts/check-reva-syntax.cjs
       - run: npx expo prebuild --platform android --clean --no-install
-      - name: Compile release APK (development signing)
+      - name: Generate splash colour variants
+        run: node scripts/generate-bootsplash-color-variants.mjs
+      - name: Compile debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --stacktrace
+          ./gradlew :app:assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: Reva-Android
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
