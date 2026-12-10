@@ -26,6 +26,9 @@ dependencies {
 // Force resolution in case React Native or other libs pull old versions
 configurations.all {
     resolutionStrategy {
+        // Keep MediaRouter compatible with compileSdk 36 / AGP 8.12.
+        // Preserve the library used by Google Cast and native discovery.
+        force "androidx.mediarouter:mediarouter:1.8.1"
         force "com.squareup.okhttp3:okhttp:4.12.0"
         force "com.squareup.okhttp3:logging-interceptor:4.12.0"
         force "com.squareup.okhttp3:okhttp-urlconnection:4.12.0"
