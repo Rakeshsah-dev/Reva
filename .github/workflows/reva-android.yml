@@ -25,7 +25,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Verify Android SDK
+        run: |
+          echo "Android SDK: $ANDROID_HOME"
+          test -d "$ANDROID_HOME"
+          sdkmanager --version
       - run: npm ci
       - run: npm run build:sandbox
       - name: Validate source syntax
