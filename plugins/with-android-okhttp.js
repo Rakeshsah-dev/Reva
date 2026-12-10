@@ -29,6 +29,10 @@ configurations.all {
         // Keep MediaRouter compatible with compileSdk 36 / AGP 8.12.
         // Preserve the library used by Google Cast and native discovery.
         force "androidx.mediarouter:mediarouter:1.8.1"
+        // Keep Google Cast compatible with the current Kotlin toolchain.
+        force "com.google.android.gms:play-services-cast:22.3.1"
+        force "com.google.android.gms:play-services-cast-framework:22.3.1"
+
         force "com.squareup.okhttp3:okhttp:4.12.0"
         force "com.squareup.okhttp3:logging-interceptor:4.12.0"
         force "com.squareup.okhttp3:okhttp-urlconnection:4.12.0"
