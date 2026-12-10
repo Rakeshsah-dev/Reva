@@ -29,7 +29,9 @@ jobs:
         run: |
           echo "Android SDK: $ANDROID_HOME"
           test -d "$ANDROID_HOME"
-          sdkmanager --version
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --version
       - run: npm ci
       - run: npm run build:sandbox
       - name: Validate source syntax
