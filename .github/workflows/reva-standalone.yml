@@ -65,28 +65,69 @@ jobs:
           MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.REVA_KEY_ALIAS }}
         run: |
           set -euo pipefail
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          test -x "$tools/apksigner"
-          test -x "$tools/aapt"
-          expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/reva-release.keystore" -storepass:env MYAPP_UPLOAD_STORE_PASSWORD -alias "$MYAPP_UPLOAD_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          fail() { echo "::error::$*"; exit 1; }
+
+          echo "Selecting Android build tools"
+          tools=""
+          while IFS= read -r candidate; do
+            if [[ -x "$candidate/apksigner" && -x "$candidate/aapt" ]]; then
+              tools="$candidate"
+              break
+            fi
+          done < <(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr)
+
+          [[ -n "$tools" ]] || fail "Android build tools missing"
+          echo "Using $tools"
+
+          expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/reva-release.keystore" -storepass:env MYAPP_UPLOAD_STORE_PASSWORD -alias "$MYAPP_UPLOAD_KEY_ALIAS" | sha256sum | cut -d' ' -f1) || fail "Cannot read signing certificate"
+
           mkdir -p apks
+          echo "Available APK files:"
+          find android/app/build/outputs -type f -name '*.apk'
+
           shopt -s nullglob
           files=(android/app/build/outputs/apk/release/*.apk)
-          test "${#files[@]}" -gt 0
+          [[ "${#files[@]}" -gt 0 ]] || fail "No release APK found"
+
           for apk in "${files[@]}"; do
             [[ "$apk" != *unsigned* ]] || continue
-            badging=$("$tools/aapt" dump badging "$apk")
-            grep -q "package: name='com.rakesh.reva'" <<< "$badging"
-            if grep -q '^application-debuggable' <<< "$badging"; then echo 'Debuggable APK rejected'; exit 1; fi
+
+            echo "Verifying $(basename "$apk")"
+
+            badging=$("$tools/aapt" dump badging "$apk") || fail "Cannot read APK manifest"
+
+            package=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$badging")
+            echo "Package: $package"
+
+            [[ "$package" == "com.rakesh.reva" ]] || fail "Incorrect package ID"
+
+            if grep -q '^application-debuggable' <<< "$badging"; then
+              fail "Debuggable APK rejected"
+            fi
+
+            echo "Checking bundled JavaScript"
             unzip -Z1 "$apk" > "$RUNNER_TEMP/reva-apk-entries.txt"
-            grep -qx 'assets/index.android.bundle' "$RUNNER_TEMP/reva-apk-entries.txt"
-            cert=$("$tools/apksigner" verify --print-certs "$apk")
-            actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$cert" | tr -d ':' | tr '[:upper:]' '[:lower:]')
-            test "$actual" = "$expected"
-            python3 scripts/check-ffmpeg-abis.py "$apk"
+
+            if ! grep -Fxq 'assets/index.android.bundle' "$RUNNER_TEMP/reva-apk-entries.txt"; then
+              grep -Ei 'bundle|\.hbc$' "$RUNNER_TEMP/reva-apk-entries.txt" || true
+              fail "Embedded JavaScript bundle missing"
+            fi
+
+            echo "Checking release signature"
+            cert=$("$tools/apksigner" verify --print-certs "$apk") || fail "Invalid APK signature"
+
+            actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$cert" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+
+            [[ "$actual" == "$expected" ]] || fail "Signing certificate mismatch"
+
+            echo "Checking FFmpeg libraries"
+            python3 scripts/check-ffmpeg-abis.py "$apk" || fail "FFmpeg ABI check failed"
+
             cp "$apk" "apks/$(basename "$apk")"
+            echo "APK verification PASSED"
           done
-          test -n "$(find apks -name '*.apk' -print -quit)"
+
+          test -n "$(find apks -name '*.apk' -print -quit)" || fail "No verified APK available"
       - uses: actions/upload-artifact@v4
         with:
           name: Reva-Standalone-Release
