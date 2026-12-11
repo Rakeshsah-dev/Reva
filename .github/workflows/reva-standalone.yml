@@ -133,14 +133,11 @@ jobs:
 
             echo "Verifying permanent signing certificate"
 
-            cert=$("$tools/apksigner" verify --print-certs "$apk") || fail "Invalid APK signature"
+            "$tools/apksigner" verify --verbose --print-certs "$apk" || fail "Invalid APK signature"
 
-            actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$cert" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+            test -f "$tools/lib/apksigner.jar" || fail "APK verification library missing"
 
-            echo "Expected fingerprint: $expected"
-            echo "Actual fingerprint: $actual"
-
-            [[ "$actual" == "$expected" ]] || fail "Signing certificate mismatch"
+            java --class-path "$tools/lib/apksigner.jar" scripts/VerifyRevaSigner.java "$apk" "$expected" || fail "Permanent certificate verification failed"
 
             echo "Permanent signature verified successfully"
 
