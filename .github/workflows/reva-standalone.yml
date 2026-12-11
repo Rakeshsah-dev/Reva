@@ -63,6 +63,7 @@ jobs:
         env:
           MYAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.REVA_KEYSTORE_PASSWORD }}
           MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.REVA_KEY_ALIAS }}
+          MYAPP_UPLOAD_KEY_PASSWORD: ${{ secrets.REVA_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           fail() { echo "::error::$*"; exit 1; }
@@ -113,12 +114,35 @@ jobs:
               fail "Embedded JavaScript bundle missing"
             fi
 
-            echo "Checking release signature"
+            echo "Signing APK with permanent Reva certificate"
+
+            mkdir -p "$RUNNER_TEMP/signed-apks"
+
+            signed="$RUNNER_TEMP/signed-apks/$(basename "$apk")"
+
+            "$tools/apksigner" sign \
+              --ks "$RUNNER_TEMP/reva-release.keystore" \
+              --ks-type PKCS12 \
+              --ks-key-alias "$MYAPP_UPLOAD_KEY_ALIAS" \
+              --ks-pass env:MYAPP_UPLOAD_STORE_PASSWORD \
+              --key-pass env:MYAPP_UPLOAD_KEY_PASSWORD \
+              --out "$signed" \
+              "$apk" || fail "Explicit APK signing failed"
+
+            apk="$signed"
+
+            echo "Verifying permanent signing certificate"
+
             cert=$("$tools/apksigner" verify --print-certs "$apk") || fail "Invalid APK signature"
 
             actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$cert" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
 
+            echo "Expected fingerprint: $expected"
+            echo "Actual fingerprint: $actual"
+
             [[ "$actual" == "$expected" ]] || fail "Signing certificate mismatch"
+
+            echo "Permanent signature verified successfully"
 
             echo "Checking FFmpeg libraries"
             python3 scripts/check-ffmpeg-abis.py "$apk" || fail "FFmpeg ABI check failed"
