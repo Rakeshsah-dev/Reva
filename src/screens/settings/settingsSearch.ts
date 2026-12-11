@@ -27,7 +27,7 @@ const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
 const entries: SearchEntry[] = [
   {label: 'DNS', page: 'Network', route: 'Settings', keywords: 'dns over https doh network', androidOnly: true},
   {label: 'Provider Manager', page: 'Provider tools', route: 'Extensions', keywords: 'extensions install sources repositories'},
-  {label: 'Followed shows', page: 'Updates', route: 'FollowedShows', keywords: 'subscribe follow episode notifications bell schedule'},
+  {label: 'Followed shows', page: 'Notifications', route: 'FollowedShows', keywords: 'subscribe follow episode notifications bell schedule'},
   ...['Automatic updates', 'Custom schedule', 'Check on Wi-Fi only', 'Check now', 'Last background check',
     'Unfollow when removed from Library', 'Unfollow when removed from Continue Watching'].map(
     (label): SearchEntry => ({
@@ -60,6 +60,8 @@ const entries: SearchEntry[] = [
   ...['Tab bar labels', 'Hide downloads tab', 'Hamburger menu', 'Continue watching'].map(
     (label): SearchEntry => ({label, page: 'Appearance', route: 'Appearance'}),
   ),
+  {label: 'Blur effects', page: 'Appearance', route: 'Appearance', keywords: 'glass blur', phoneOnly: true},
+  {label: 'Optical refraction', page: 'Appearance', route: 'Appearance', keywords: 'gpu liquid glass lens', phoneOnly: true, androidOnly: true},
   {label: 'Bottom bar style', page: 'Appearance', route: 'Appearance', keywords: 'ios glass material navigation style', phoneOnly: true},
   {label: 'Hide glass bar on subpages', page: 'Appearance', route: 'Appearance', keywords: 'glass bottom bar navigation hide subpages detail pages', phoneOnly: true},
   ...['Preferences', 'Auto update providers', 'Hide NSFW providers', 'Hide NSFW from Continue Watching', 'Provider verification windows', 'Haptic feedback',
@@ -106,22 +108,23 @@ const entries: SearchEntry[] = [
     'Export backup', 'Import backup', 'Erase all local data'].map(
     (label): SearchEntry => ({label, page: 'Data management', route: 'DataManagement'}),
   ),
-  {label: 'About & updates', page: 'Vega', route: 'About', keywords: 'app information version'},
-  ...['Version', 'Download updates in Vega', 'Check on startup', 'Update channel', 'Check for updates',
-    'OTA updates', 'Check for OTA update', 'Current bundle',
+  {
+    label: 'Diagnostics and licenses',
+    page: 'Reva',
+    route: 'About',
+    keywords: 'developer version credits troubleshooting',
+  },
+  ...['Version', 'Developer', 'Open-source credits',
     'Detailed logging', 'Export logs', 'Clear logs'].map(
     (label): SearchEntry => ({
       label,
-      page: 'About & updates',
+      page: 'Reva',
       route: 'About',
-      standalone: ['Download updates in Vega', 'Check on startup', 'Update channel', 'Check for updates'].includes(label),
-      phoneOnly: ['Detailed logging', 'Export logs', 'Clear logs'].includes(label),
-      keywords:
-        label === 'Update channel'
-          ? 'stable beta prerelease nightly'
-          : label.includes('OTA') || label === 'Current bundle'
-            ? 'ota over the air github verified bundle'
-            : undefined,
+      phoneOnly: [
+        'Detailed logging',
+        'Export logs',
+        'Clear logs',
+      ].includes(label),
     }),
   ),
 ];
@@ -140,14 +143,6 @@ export function searchSettings(
         !(entry.standalone && platform.isPlayStore) &&
         !(entry.androidOnly && platform.isIOS),
     )
-    .map(entry => {
-      if (!platform.isPlayStore || entry.route !== 'About') return entry;
-      return {
-        ...entry,
-        label: entry.label === 'About & updates' ? 'About Vega' : entry.label,
-        page: entry.page === 'About & updates' ? 'About Vega' : entry.page,
-      };
-    })
     .filter(entry => {
 
       const searchable = `${entry.label} ${entry.keywords ?? ''}`.toLowerCase();

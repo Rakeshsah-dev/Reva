@@ -1,3 +1,4 @@
+import GlassReflection from './ui/GlassReflection';
 import {topControlPillStyle} from '../lib/player/topControlPillStyle';
 import React, {useCallback} from 'react';
 import {
@@ -180,12 +181,18 @@ export default function PlayerControlBar({
     backgroundColor: `rgba(0,0,0,${appearance.backgroundOpacity})`,
     overflow: 'hidden' as const,
     borderRadius: 28 * appearance.scale,
+    borderWidth:
+      !isTV && appearance.backgroundOpacity > 0
+        ? 1
+        : 0,
+    borderColor: 'rgba(255,255,255,0.18)',
   };
   if (top)
     return (
       <View testID="player-top-control-row" collapsable={false}
         style={[{flexDirection: 'row', alignItems: 'center', gap: 20 * appearance.scale, paddingHorizontal: BOTTOM_EDGE_PADDING}, backgroundStyle,
           {height: 40 * appearance.scale, borderRadius: 20 * appearance.scale}, isTV && {overflow: 'visible'}]}>
+        {!isTV && appearance.backgroundOpacity > 0 && <GlassReflection light={false} corners={{borderRadius: 20 * appearance.scale}} />}
         {children}
       </View>
     );
@@ -193,6 +200,7 @@ export default function PlayerControlBar({
     <View
       testID="player-control-row-background"
       style={[backgroundStyle, compact ? {maxWidth: '100%'} : {width: '100%'}]}>
+      {!isTV && appearance.backgroundOpacity > 0 && <GlassReflection light={false} corners={{borderRadius: 28 * appearance.scale}} />}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

@@ -10,6 +10,7 @@ import {providerManager} from '../lib/services/ProviderManager';
 import {useVisibleInstalledProviders} from '../lib/hooks/useVisibleProviders';
 import useContentStore from '../lib/zustand/contentStore';
 import AppText from '../components/ui/Text';
+import Surface from '../components/ui/Surface';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import IconButton from '../components/ui/IconButton';
 import Button from '../components/ui/Button';
@@ -276,6 +277,14 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
           )}
         </View>
 
+        {!isTV && (
+          <Surface level="low" style={{marginHorizontal: 20, marginTop: 14, padding: 16}}>
+            <AppText role="labelSmallEmphasized" style={{color: colors.onSurfaceVariant, letterSpacing: 1.8}}>DISCOVER</AppText>
+            <AppText role="bodyLargeEmphasized" style={{color: colors.onSurface, marginTop: 5}}>
+              {isAllLoaded ? 'Search complete' : 'Searching your providers…'}
+            </AppText>
+          </Surface>
+        )}
         {isTV && (
           <View style={styles.tvEditRow}>
             <View style={{flex: 1}}>

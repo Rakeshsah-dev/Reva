@@ -513,6 +513,8 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
             height: 56,
             width: '100%',
             borderRadius: 999,
+            borderWidth: 1,
+            borderColor: colors.outlineVariant,
             backgroundColor: colors.surfaceContainerLow,
             paddingHorizontal: 16,
             flexDirection: 'row',
@@ -560,6 +562,7 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
     }
 
     return (
+      <View style={{borderRadius: 999, borderWidth: 1, borderColor: colors.outlineVariant, overflow: 'hidden'}}>
       <MobileComposeSearchField
         ref={fieldRef}
         value={value}
@@ -570,6 +573,7 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
         placeholder={placeholder}
         onHostLayoutContent={handleHostLayoutContent}
       />
+      </View>
     );
   },
 );

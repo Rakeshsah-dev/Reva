@@ -19,6 +19,7 @@ import {
 import LinearGradient from 'react-native-linear-gradient';
 import {FlashList} from '@shopify/flash-list';
 import Slider from '../../components/Slider';
+import RevaHomeHeader from '../../components/RevaHomeHeader';
 import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
 import useTitlePreviewStore from '../../lib/zustand/titlePreviewStore';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
@@ -86,6 +87,7 @@ const Home = ({}: Props) => {
   const ThemeBackdrop = useThemeBackdrop();
   const lightSurface = isLightHex(colors?.background);
   const pinned = Platform.OS === 'ios' && !isTV;
+  const revaMobile = Platform.OS === 'android' && !isTV;
   const {top} = useSafeAreaInsets();
   const [searchOpen, setSearchOpen] = useState(false);
   const showMenu = useNavigationPreferencesStore(state => state.showHamburgerMenu ?? true);
@@ -359,6 +361,7 @@ const Home = ({}: Props) => {
         <ThemeBackdrop />
         {isFocused && <StatusBar style={lightSurface ? 'dark' : 'light'} />}
         <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
+          {revaMobile && <RevaHomeHeader />}
           {showContinueWatching && <ContinueWatching localOnly />}
           <View style={{flex: 1, minHeight: 400}}>
             {hasInstalledProviders && installedProviders.length === 0 ? (
@@ -388,7 +391,7 @@ const Home = ({}: Props) => {
             onGestureCancel={endDrawerGesture}
             drawerPosition="left"
             drawerType="front"
-            drawerStyle={{width: 200, backgroundColor: 'transparent', ...(pinned ? {borderTopRightRadius: 14, borderBottomRightRadius: 14, overflow: 'hidden' as const} : {})}}
+            drawerStyle={{width: revaMobile ? 280 : 200, backgroundColor: 'transparent', ...(pinned ? {borderTopRightRadius: 14, borderBottomRightRadius: 14, overflow: 'hidden' as const} : {})}}
             swipeEdgeWidth={disableDrawer ? 0 : 70}
             swipeEnabled={!disableDrawer && !isTV}
             renderDrawerContent={() =>
@@ -400,7 +403,7 @@ const Home = ({}: Props) => {
                 />
               ) : null
             }>
-            {isFocused && <StatusBar style={lightSurface && statusBarScrimVisible ? 'dark' : 'light'} />}
+            {isFocused && <StatusBar style={lightSurface && (revaMobile || statusBarScrimVisible) ? 'dark' : 'light'} />}
 
             {pinned && (
               <Animated.View
@@ -463,8 +466,19 @@ const Home = ({}: Props) => {
               }
               ListHeaderComponent={
                 <>
+                  {revaMobile && (
+                    <View style={{paddingTop: top}}>
+                      <RevaHomeHeader
+                        provider={provider.display_name}
+                        onMenu={showMenu && !disableDrawer
+                          ? openDrawer
+                          : undefined}
+                        onSearch={() => setSearchOpen(true)}
+                      />
+                    </View>
+                  )}
                   <HeroOptimized
-                    externalControls={pinned}
+                    externalControls={pinned || revaMobile}
                     isDrawerOpen={isTV ? isDrawerOpen : drawerSceneActive}
                     isVisible={heroVisible && !searchOpen}
                     onOpenDrawer={openDrawer}
@@ -479,6 +493,12 @@ const Home = ({}: Props) => {
                 </View>
               }
             />
+            {revaMobile && (
+              <HomeProviderSearch
+                searchActive={searchOpen}
+                setSearchActive={setSearchOpen}
+              />
+            )}
             {pinned && (
               <View pointerEvents="box-none" style={{position: 'absolute', top: 0, left: 0, right: 0, paddingTop: top + 6, paddingBottom: 10}}>
                 {statusBarScrimVisible && (

@@ -34,7 +34,6 @@ import useThemeStore from '../../lib/zustand/themeStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {SettingsStackParamList, TabStackParamList} from '../../App';
 import DnsPreference from './components/DnsPreference';
-import GitHubStarButton from './components/GitHubStarButton';
 import {searchSettings} from './settingsSearch';
 
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Settings'>;
@@ -177,7 +176,7 @@ const Settings = ({navigation}: Props) => {
                               setting:
                                 result.target ??
                                 (result.label === result.page ||
-                                result.page === 'Vega'
+                                result.page === 'Reva'
                                   ? undefined
                                   : result.label),
                             });
@@ -404,14 +403,14 @@ const Settings = ({navigation}: Props) => {
                 />
               </SettingsSection>
 
-              <SettingsSection title="Vega">
+              <SettingsSection title="Reva">
                 <SettingsRow
-                  title="About Vega"
+                  title="Diagnostics and licenses"
                   description="Version and app details"
                   icon="information-outline"
                   onPress={() => navigation.navigate('About')}
                 />
-                <GitHubStarButton primary={colors.primary} />
+                <SettingsRow title="Developer: Rakesh Sah" description="Reva by Rakesh" icon="code-tags" divider={false} />
               </SettingsSection>
             </>
           )}

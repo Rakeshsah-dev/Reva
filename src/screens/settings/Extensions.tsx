@@ -696,7 +696,7 @@ const Extensions = ({navigation, route}: Props) => {
             Providers
           </AppText>
           <AppText role="bodySmall" className="text-m3-on-surface-variant">
-            Install and test streaming sources
+            Manage, install and test your sources
           </AppText>
         </View>
         <TVFocusable

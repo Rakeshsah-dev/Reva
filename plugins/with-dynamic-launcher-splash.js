@@ -221,7 +221,7 @@ const writeLauncherResources = resRoot => {
     <bitmap
         android:gravity="fill"
         android:src="@mipmap/ic_launcher_foreground"
-        android:tint="${variant.color}"
+        ${id === 'white' ? '' : `android:tint="${variant.color}"`}
         android:tintMode="src_in" />
 </inset>\n`,
     );
@@ -239,11 +239,12 @@ const copyTvBannerResources = (projectRoot, resRoot) => {
   const targetDir = path.join(resRoot, 'drawable-nodpi');
   fs.mkdirSync(targetDir, {recursive: true});
   for (const variant of variants) {
-    const filename = `tv_banner_${variant.id.toLowerCase()}.png`;
-    fs.copyFileSync(
-      path.join(projectRoot, 'assets', 'tv-banners', filename),
-      path.join(targetDir, filename),
-    );
+    const id = variant.id.toLowerCase();
+
+    const xml = path.join(targetDir, `tv_banner_${id}.xml`);
+    if (fs.existsSync(xml)) fs.unlinkSync(xml);
+    fs.copyFileSync(path.join(projectRoot, 'assets/reva/tv-banner.png'),
+      path.join(targetDir, `tv_banner_${id}.png`));
   }
 };
 

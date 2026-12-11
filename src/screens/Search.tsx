@@ -16,6 +16,7 @@ import SearchSuggestions from '../components/search/SearchSuggestions';
 import SearchHistory from '../components/search/SearchHistory';
 import IconButton from '../components/ui/IconButton';
 import AppText from '../components/ui/Text';
+import RevaScreenHeading from '../components/ui/RevaScreenHeading';
 import SearchField, {type SearchFieldRef} from '../components/ui/SearchField';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../components/tv';
@@ -48,8 +49,10 @@ const SearchResultItem = memo(
           accessibilityLabel={`Search result: ${item.Title}`}
           style={{
             backgroundColor: colors.surfaceContainerLow,
-            borderRadius: 20,
-            padding: 14,
+            borderRadius: 24,
+            borderWidth: 1,
+            borderColor: colors.outlineVariant,
+            padding: 16,
           }}>
           <View style={{alignItems: 'center', flexDirection: 'row'}}>
             <View
@@ -340,7 +343,15 @@ const Search = () => {
       {/* Title Section */}
       <HeaderContainer
         {...(!isTV ? {entering: FadeInDown.duration(300)} : {})}
-        className="px-4 pt-5">
+        className="px-5 pt-5">
+        {!isTV && (
+          <View style={{marginBottom: 10}}>
+            <RevaScreenHeading
+              title="Discover"
+              eyebrow="REVA SEARCH"
+            />
+          </View>
+        )}
         <AppText
           role="bodyLarge"
           style={{color: colors.onSurfaceVariant, marginBottom: 18}}>
@@ -354,7 +365,7 @@ const Search = () => {
               onChangeText={handleTextChange}
               onSubmit={handleSearch}
               onClear={handleClear}
-              placeholder="Search anime..."
+              placeholder="Movies, series and anime"
               nextFocusDown={firstItemNode}
               nextFocusRight={isTV && searchText.length > 0 ? clearBtnNode : undefined}
               onNodeHandle={setSearchFieldNode}

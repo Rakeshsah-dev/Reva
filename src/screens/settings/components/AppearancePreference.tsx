@@ -28,7 +28,7 @@ const safeReadableOnColor = (color: string): string =>
 
 const LAUNCHER_ICONS: Array<{id: LauncherIcon; label: string; color: string}> =
   [
-    {id: 'white', label: 'White', color: '#FFFFFF'},
+    {id: 'white', label: 'Original', color: '#FFFFFF'},
     {id: 'tomato', label: 'Tomato', color: '#FF6347'},
     {id: 'gray', label: 'Gray', color: '#9E9E9E'},
     {id: 'blue', label: 'Blue', color: '#2196F3'},
@@ -179,6 +179,39 @@ const AppearancePreference = () => {
           style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
           Use dark, light, or match your device setting
         </AppText>
+        <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12}}>
+          {(['Light', 'Dark', 'AMOLED', 'Monet'] as const).map(label => {
+            const selected = label === 'Monet' ? source === 'wallpaper' :
+              source === 'custom' && primary.toUpperCase() === '#FFFFFF' &&
+              (label === 'Light' ? mode === 'light' :
+                mode === 'dark' && backgroundStyle === (label === 'AMOLED' ? 'default' : 'reva-dark'));
+            const disabled = label === 'Monet' && !isDynamicColorAvailable;
+            return (
+              <TVFocusable key={label} accessibilityRole="button"
+                accessibilityLabel={`${label} appearance preset`} accessibilityState={{selected, disabled}}
+                disabled={disabled} borderRadius={20}
+                onPress={() => {
+                  triggerSelectionTick();
+                  if (label === 'Monet') {
+                    setSource('wallpaper');
+                    setMode('system');
+                    setBackgroundStyle('default');
+                  } else {
+                    setSource('custom');
+                    setPrimary('#FFFFFF');
+                    setMode(label === 'Light' ? 'light' : 'dark');
+                    setBackgroundStyle(label === 'Dark' ? 'reva-dark' : 'default');
+                  }
+                }}
+                style={{width: '47%', minHeight: 58, borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.outlineVariant,
+                  backgroundColor: selected ? colors.surfaceContainerHigh : colors.surfaceContainerLow,
+                  alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.45 : 1}}>
+                <AppText role="labelLarge" style={{color: colors.onSurface}}>{label}</AppText>
+              </TVFocusable>
+            );
+          })}
+        </View>
         <ThemeModeSelector mode={mode} onSelect={setMode} />
       </View>
 
@@ -335,7 +368,7 @@ const AppearancePreference = () => {
               role="bodySmall"
               style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
               {isTV
-                ? 'Choose the icon color shown on your home screen. It applies after you leave Vega.'
+                ? 'Choose the icon color shown on your home screen. It applies after you leave Reva.'
                 : 'Choose the icon color shown on your home screen'}
             </AppText>
             <View style={styles.swatchRow}>
@@ -461,6 +494,8 @@ const BlurSettings = () => {
   const setBlurEnabled = useThemeStore(state => state.setBlurEnabled);
   const setBlurStrength = useThemeStore(state => state.setBlurStrength);
   const [draft, setDraft] = useState(blurStrength);
+  const opticalRefraction = useThemeStore(state => state.opticalRefraction);
+  const setOpticalRefraction = useThemeStore(state => state.setOpticalRefraction);
   const lightMode = isLightHex(colors.background);
   // Blur only applies to the glass tab bar; the Material bar has nothing behind it to blur.
   const glassTabBar = useNavigationPreferencesStore(state => state.glassTabBar);
@@ -471,13 +506,22 @@ const BlurSettings = () => {
         title="Blur effects"
         description={
           lightMode
-            ? 'Blurs the glass tab bar and provider drawer. Not used in light mode. May reduce performance on slower devices.'
+            ? 'Blurs the glass tab bar and provider drawer in light mode. May reduce performance on slower devices.'
             : 'Blurs the glass tab bar and provider drawer. May reduce performance on slower devices.'
         }
         value={blurEnabled}
         onValueChange={setBlurEnabled}
         divider={blurEnabled}
       />
+      {blurEnabled && Platform.OS === 'android' && Number(Platform.Version) >= 33 && !isTV && (
+        <SettingsSwitchRow
+          title="Optical refraction"
+          description="Experimental GPU lens for the glass navigation bar. Turn off if rendering is unstable."
+          value={opticalRefraction}
+          onValueChange={setOpticalRefraction}
+          divider
+        />
+      )}
       {blurEnabled ? (
         <SettingsSliderRow
           title="Transparency vs blur"

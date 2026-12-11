@@ -423,15 +423,18 @@ const Hero = memo(
     // It is left out when that space is too small to show it well.
     const [contentHeight, setContentHeight] = useState(0);
     // Poster mode also uses a smaller logo and title to leave it more room.
-    const posterTop = insets.top + 8;
+    const revaCard =
+      Platform.OS === 'android' && !isTV && externalControls;
+    const heroHeight = revaCard ? Math.min(520, Math.max(390, viewportHeight * 0.54)) : HERO_HEIGHT;
+    const posterTop = revaCard ? 14 : insets.top + 8;
     const posterBottom = HERO_CONTENT_BOTTOM + contentHeight + 10;
-    const posterSize = fitArtworkSize(aspectRatio ?? 2 / 3, viewportWidth - 48,
-      Math.max(0, HERO_HEIGHT - posterTop - posterBottom));
+    const posterSize = fitArtworkSize(aspectRatio ?? 2 / 3, (revaCard ? viewportWidth - 80 : viewportWidth - 48),
+      Math.max(0, heroHeight - posterTop - posterBottom));
     const showPoster =
       posterLike &&
       failedImageUri !== imageUri &&
       contentHeight > 0 &&
-      HERO_HEIGHT - posterTop - posterBottom >= MIN_POSTER_HEIGHT;
+      heroHeight - posterTop - posterBottom >= MIN_POSTER_HEIGHT;
 
     useEffect(() => {
       setSearchButtonColor(IMAGE_COLOR_FALLBACK);
@@ -492,7 +495,7 @@ const Hero = memo(
     // including gradient presets, in both light and dark mode.
     const themeBackground = resolveThemeBackground(backgroundStyle, isLight ? 'light' : 'dark');
     const fadeColor = themeBackground.gradientColors
-      ? backdropColorAt(themeBackground.gradientColors, HERO_HEIGHT / Math.max(1, viewportHeight))
+      ? backdropColorAt(themeBackground.gradientColors, heroHeight / Math.max(1, viewportHeight))
       : colors.background;
     const gradientColors = isLight
       ? [
@@ -521,8 +524,12 @@ const Hero = memo(
         <View
           style={{
             backgroundColor: fadeColor,
-            height: HERO_HEIGHT,
+            height: heroHeight,
             overflow: 'hidden',
+            marginHorizontal: revaCard ? 16 : 0,
+            borderRadius: revaCard ? 30 : 0,
+            borderWidth: revaCard ? 1 : 0,
+            borderColor: colors.outlineVariant,
           }}>
           <Animated.View style={[{position: 'absolute', inset: 0}, dragStyle]}>
             {!imageUri || failedImageUri === imageUri ? (
@@ -584,7 +591,7 @@ const Hero = memo(
                 style={{
                   width: posterSize.width,
                   height: posterSize.height,
-                  borderRadius: 12,
+                  borderRadius: revaCard ? 22 : 12,
                   elevation: 12,
                   overflow: 'hidden',
                 }}>
@@ -655,6 +662,17 @@ const Hero = memo(
               position: 'absolute',
               right: 20,
             }}>
+            {revaCard && (
+              <AppText
+                role="labelSmallEmphasized"
+                style={{
+                  color: isLight ? colors.onBackground : '#FFFFFF',
+                  letterSpacing: 2,
+                  marginBottom: 10,
+                }}>
+                FEATURED
+              </AppText>
+            )}
             {textReady ? (
               <Animated.View
                 key={hero?.link || 'empty'}

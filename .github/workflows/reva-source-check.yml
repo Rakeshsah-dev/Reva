@@ -1,0 +1,23 @@
+name: Reva source validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [reva-design]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node scripts/reva-source-check.cjs
+      - run: node --check plugins/with-custom-native-modules.js
+      - run: node --check plugins/with-dynamic-launcher-splash.js
+      - run: node --check plugins/splash-vector-resources.js
+      - run: npx tsc --noEmit
+      - run: npm test -- --runInBand

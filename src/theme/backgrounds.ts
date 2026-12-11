@@ -4,6 +4,7 @@ export type ThemeScheme = 'dark' | 'light';
 
 export type BackgroundPresetId =
   | 'default'
+  | 'reva-dark'
   | 'slate'
   | 'warm'
   | 'midnight'
@@ -29,9 +30,16 @@ export type BackgroundPreset = {
 export const THEME_BACKGROUND_PRESETS: BackgroundPreset[] = [
   {
     id: 'default',
-    label: 'Default',
+    label: 'AMOLED',
     kind: 'color',
     dark: {base: '#000000'},
+    light: {base: '#F6F6F8'},
+  },
+  {
+    id: 'reva-dark',
+    label: 'Reva Dark',
+    kind: 'color',
+    dark: {base: '#141414'},
     light: {base: '#F6F6F8'},
   },
   {

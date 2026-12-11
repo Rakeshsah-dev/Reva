@@ -41,7 +41,7 @@ interface ContinueWatchingCardProps {
 
 const ContinueWatchingCard = ({
   item,
-  width = 124,
+  width = isTV ? 124 : 138,
   selected = false,
   selectionMode = false,
   onOpen,
@@ -75,8 +75,8 @@ const ContinueWatchingCard = ({
       <View
         style={{
           backgroundColor: colors.surfaceContainerHighest,
-          borderRadius: 2,
-          height: 3,
+          borderRadius: 4,
+          height: 4,
           marginTop: selected ? 4 : 7,
           overflow: 'hidden',
           width: '100%',
@@ -84,7 +84,7 @@ const ContinueWatchingCard = ({
         <View
           style={{
             backgroundColor: progressColor,
-            height: 3,
+            height: 4,
             width: `${progress}%`,
           }}
         />

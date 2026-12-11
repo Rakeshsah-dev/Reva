@@ -78,6 +78,35 @@ ${variants.map(variant => `  <style name="BootTheme.${variant.id}" parent="BootT
 function writeSplashVectorResources(projectRoot, resRoot, variants) {
   const svg = fs.readFileSync(path.join(projectRoot, 'assets/bootsplash/vega_circle.svg'), 'utf8');
   const files = createSplashVectorResources(svg, variants);
+
+  // Keep all resource names compatible with the native boot system.
+  const artwork = path.join(resRoot, 'drawable-nodpi', 'reva_splash_art.png');
+  fs.mkdirSync(path.dirname(artwork), {recursive: true});
+  fs.copyFileSync(
+    path.join(projectRoot, 'assets/reva/icon.png'),
+    artwork,
+  );
+
+  const revaSplash = `${XML}<layer-list xmlns:android="${ANDROID}">
+    <item android:width="288dp" android:height="288dp">
+      <shape>
+        <solid android:color="#00000000" />
+      </shape>
+    </item>
+    <item
+        android:width="192dp"
+        android:height="192dp"
+        android:gravity="center"
+        android:drawable="@drawable/reva_splash_art" />
+  </layer-list>`;
+
+  for (const variant of variants) {
+    const id = variant.id.toLowerCase();
+
+    for (const kind of ['logo', 'motion', 'animated']) {
+      files[`drawable/bootsplash_${kind}_${id}.xml`] = revaSplash;
+    }
+  }
   for (const [relative, contents] of Object.entries(files)) {
     const target = path.join(resRoot, relative);
     fs.mkdirSync(path.dirname(target), {recursive: true});

@@ -1,3 +1,4 @@
+import RevaScreenHeading from '../components/ui/RevaScreenHeading';
 import {scheduleWhenIdle} from '../lib/performance/idleWork';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -641,11 +642,18 @@ const Library = () => {
                 paddingLeft: isTV ? 12 : 6,
                 paddingRight: isTV ? 48 : 6,
               }}>
-              <AppText
-                role="headlineLargeEmphasized"
-                className="text-m3-on-background">
-                Library
-              </AppText>
+              {isTV ? (
+                <AppText
+                  role="headlineLargeEmphasized"
+                  className="text-m3-on-background">
+                  Library
+                </AppText>
+              ) : (
+                <RevaScreenHeading
+                  title="Library"
+                  eyebrow="YOUR COLLECTION"
+                />
+              )}
               <View
                 style={{alignItems: 'center', flexDirection: 'row', gap: 8}}>
                 <TVFocusable

@@ -33,7 +33,8 @@ import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
 import AppText from './ui/Text';
 import {beginUIInteraction, endUIInteraction} from '../lib/performance/idleWork';
 
-const SKELETON_CARD_SPAN = 136;
+const SKELETON_CARD_WIDTH = isTV ? 124 : 138;
+const SKELETON_CARD_SPAN = SKELETON_CARD_WIDTH + 12;
 const MAX_SKELETON_CARDS = 20;
 const rowOffsets = new Map<string, number>();
 const saveRowOffset = (key: string, offset: number) => {
@@ -42,7 +43,7 @@ const saveRowOffset = (key: string, offset: number) => {
   if (rowOffsets.size > 120) rowOffsets.delete(rowOffsets.keys().next().value!);
 };
 
-const SliderSeparator = () => <View style={{width: 14}} />;
+const SliderSeparator = () => <View style={{width: isTV ? 14 : 12}} />;
 
 // One memoized cell per post, so the press handler stays stable and
 // MediaPosterCard skips re-rendering when the list re-renders.
@@ -61,7 +62,7 @@ const SliderPosterItem = memo(
     onPreviewRelease: (sessionId: number) => void;
   }) => {
     const ratio = parseAspectRatio(item.aspectRatio, 2 / 3);
-    const cardWidth = ratio > 1.2 ? 220 : ratio > 0.85 ? 150 : 124;
+    const cardWidth = ratio > 1.2 ? (isTV ? 220 : 240) : ratio > 0.85 ? (isTV ? 150 : 158) : SKELETON_CARD_WIDTH;
     const preview = useMemo(
       () => (enableHoldPreview ? resolvePostPreview(item) : null),
       [enableHoldPreview, item],
@@ -271,7 +272,7 @@ const Slider = ({
   return (
     <TVFocusGuide
       autoFocus={false}
-      style={{gap: 14, marginTop: 28, overflow: 'visible'}}>
+      style={{gap: 10, marginTop: 34, overflow: 'visible'}}>
       <View
         style={{
           alignItems: 'center',
@@ -280,7 +281,7 @@ const Slider = ({
           paddingHorizontal: 20,
         }}>
         <AppText
-          role="titleLargeEmphasized"
+          role="headlineSmallEmphasized"
           style={{
             color: colors.onBackground,
             flex: 1,
@@ -301,7 +302,9 @@ const Slider = ({
             style={{
               alignItems: 'center',
               backgroundColor: colors.surfaceContainerHigh,
-              borderRadius: 18,
+              borderWidth: 1,
+              borderColor: colors.outlineVariant,
+              borderRadius: 20,
               flexShrink: 0,
               justifyContent: 'center',
               minHeight: 36,
@@ -344,7 +347,7 @@ const Slider = ({
               className="gap-2 flex mb-3 justify-center"
               style={{marginLeft: index === 0 ? 18 : 0, marginRight: 12}}
               key={index}>
-              <SkeletonLoader height={186} width={124} />
+              <SkeletonLoader height={SKELETON_CARD_WIDTH * 1.5} width={SKELETON_CARD_WIDTH} />
               <SkeletonLoader height={14} width={110} />
             </View>
           ))}

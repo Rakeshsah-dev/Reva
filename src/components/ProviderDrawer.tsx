@@ -19,6 +19,7 @@ import {StyleSheet as DrawerStyleSheet} from 'react-native';
 import useThemeStore from '../lib/zustand/themeStore';
 import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesStore';
 import {isLightHex} from '../theme/seeds';
+import GlassReflection from './ui/GlassReflection';
 
 interface ProviderDrawerProps {
   onClose: () => void;
@@ -82,7 +83,7 @@ const ProviderDrawer = ({
   }, [handleClose, isOpen]);
 
   const drawerBlur =
-    glassTabBar && blurSetting && blurStrength > 0 && !isTV && !isLightHex(colors.background);
+    glassTabBar && blurSetting && blurStrength > 0 && !isTV;
   return (
     <TVFocusGuide
       trapFocusLeft={true}
@@ -99,11 +100,14 @@ const ProviderDrawer = ({
         <BlurView
           pointerEvents="none"
           style={DrawerStyleSheet.absoluteFill}
-          tint="systemChromeMaterialDark"
+          tint={isLightHex(colors.background)
+            ? 'systemChromeMaterialLight'
+            : 'systemChromeMaterialDark'}
           intensity={blurStrength}
           blurMethod="dimezisBlurViewSdk31Plus"
         />
       ) : null}
+      {!isTV && <GlassReflection light={isLightHex(colors.background)} />}
       <View
         style={{
           borderBottomColor: colors.outlineVariant,
@@ -119,12 +123,12 @@ const ProviderDrawer = ({
           <Text
             className="text-2xl font-bold"
             style={{color: colors.onSurface}}>
-            Select Provider
+            Sources
           </Text>
           <Text
             className="mt-1 text-sm"
             style={{color: colors.onSurfaceVariant}}>
-            Content source
+            Reva providers
           </Text>
         </View>
         {isTV ? (

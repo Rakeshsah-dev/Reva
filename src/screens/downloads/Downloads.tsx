@@ -1,3 +1,4 @@
+import RevaScreenHeading from '../../components/ui/RevaScreenHeading';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useFocusEffect, useIsFocused, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -366,11 +367,18 @@ const Downloads = () => {
                   paddingLeft: isTV ? 12 : 6,
                   paddingRight: isTV ? 48 : 6,
                 }}>
-                <AppText
-                  role="headlineLargeEmphasized"
-                  className="text-m3-on-background">
-                  Downloads
-                </AppText>
+                {isTV ? (
+                  <AppText
+                    role="headlineLargeEmphasized"
+                    className="text-m3-on-background">
+                    Downloads
+                  </AppText>
+                ) : (
+                  <RevaScreenHeading
+                    title="Downloads"
+                    eyebrow="OFFLINE COLLECTION"
+                  />
+                )}
                 {hasCards ? (
                   <TVFocusable
                     ref={selectButtonRef}
@@ -391,7 +399,9 @@ const Downloads = () => {
                     style={{
                       alignItems: 'center',
                       backgroundColor: colors.surfaceContainerHigh,
-                      borderRadius: 18,
+                      borderRadius: 22,
+                      borderWidth: 1,
+                      borderColor: colors.outlineVariant,
                       flexDirection: 'row',
                       gap: 6,
                       justifyContent: 'center',

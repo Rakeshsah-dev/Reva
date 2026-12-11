@@ -1085,7 +1085,7 @@ const DownloadBottomSheet = ({
               pressBehavior="close"
             />
           )}
-          backgroundStyle={{ backgroundColor: colors.surfaceContainerLow }}
+          backgroundStyle={{ backgroundColor: colors.surfaceContainerLow, borderTopLeftRadius: 30, borderTopRightRadius: 30, borderWidth: 1, borderColor: colors.outlineVariant }}
           handleIndicatorStyle={{ backgroundColor: colors.outline }}
           onChange={index => {
             if (index === -1) {

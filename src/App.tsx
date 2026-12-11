@@ -35,7 +35,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import WebView from './screens/WebView';
 import SearchResults from './screens/SearchResults';
 // import DisableProviders from './screens/settings/DisableProviders';
-import About, {checkForUpdate} from './screens/settings/About';
+import About from './screens/settings/About';
 import {hideBootSplash, SPLASH_FALLBACK_HIDE_MS} from './lib/utils/bootSplash';
 import {SystemBars} from 'react-native-edge-to-edge';
 import {StatusBar} from 'expo-status-bar';
@@ -59,15 +59,12 @@ import DownloadedDetails from './screens/downloads/DownloadedDetails';
 import SubtitlePreference from './screens/settings/SubtitleSettings';
 import Extensions from './screens/settings/Extensions';
 import {
-  getAppConfigVersion,
   getEmbeddedAppExtra,
-  isPlayStoreBuild,
 } from './lib/appBuildConfig';
 import {settingsStorage, migrateWatchProgressFromCacheStorage} from './lib/storage';
 import {SettingsKeys} from './lib/storage/settingsKeys';
 import {syncParallelStreaming} from './lib/parallelStreaming';
 import {updateProvidersService} from './lib/services/UpdateProviders';
-import {checkStartupNotice} from './lib/services/startupNotice';
 import {
   refreshRemoteDefaults,
   shouldRefreshRemoteDefaults,
@@ -88,7 +85,6 @@ import {syncDohSettings} from './lib/services/dohService';
 import {subscribeNetworkBlockHints} from './lib/services/networkBlockHint';
 import {syncWarpSettings} from './lib/services/warpService';
 import {syncByeDpiSettings} from './lib/services/byeDpiService';
-import {checkForOtaUpdate} from './lib/services/otaUpdateService';
 import {
   getInitialSourceIntent,
   setPendingSourceToken,
@@ -1030,40 +1026,7 @@ const App = () => {
     return subscribeNetworkBlockHints();
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    let cancelIdle: (() => void) | undefined;
-    const isPlayStore = isPlayStoreBuild();
-    const runOtaCheck = () => {
-      if (cancelled || !settingsStorage.isOtaUpdatesEnabled()) return;
-      cancelIdle = scheduleWhenIdle(() => {
-        if (!cancelled) {
-          void checkForOtaUpdate({manual: false});
-        }
-      }, 1500);
-    };
 
-    if (
-      Platform.OS === 'android' &&
-      !isPlayStore &&
-      settingsStorage.isAutoCheckUpdateEnabled()
-    ) {
-      void checkForUpdate(() => {}, settingsStorage.isAutoDownloadEnabled(), false).then(
-        apkUpdateShown => {
-          if (!apkUpdateShown) {
-            runOtaCheck();
-          }
-        },
-      );
-    } else {
-      runOtaCheck();
-    }
-
-    return () => {
-      cancelled = true;
-      cancelIdle?.();
-    };
-  }, []);
 
   useEffect(() => {
     const applyChanges = (changed: string[]) => {
@@ -1094,12 +1057,7 @@ const App = () => {
     };
   }, []);
 
-  useEffect(() => {
-    const version = getAppConfigVersion();
-    if (!version) return;
-    const build = getEmbeddedAppExtra().startupNoticeBuild ?? 'standalone';
-    return scheduleWhenIdle(signal => checkStartupNotice(version, build, signal), 1800);
-  }, []);
+
 
   useEffect(() => subscribeSourceIntent(openAddSourceScreen), []);
   useEffect(() => subscribeVideoIntent(openVideoIntent), []);

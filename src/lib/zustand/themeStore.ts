@@ -20,8 +20,10 @@ export interface Theme {
   setSource: (source: AccentSource) => void;
   setMode: (mode: ThemeMode) => void;
   setBackgroundStyle: (style: BackgroundPresetId) => void;
-  /** Real blur behind the glass tab bar and provider drawer. Dark mode only; off by default for performance. */
+  /** Real backdrop blur where supported. Can be disabled for performance. */
   blurEnabled: boolean;
+  opticalRefraction: boolean;
+  setOpticalRefraction: (enabled: boolean) => void;
   /** 0 = plain translucent glass, 100 = strongest blur. */
   blurStrength: number;
   setBlurEnabled: (enabled: boolean) => void;
@@ -36,7 +38,9 @@ const useThemeStore = create<Theme>()(
       source: settingsStorage.getAccentSource(),
       mode: settingsStorage.getThemeMode(),
       backgroundStyle: settingsStorage.getBackgroundStyle(),
-      blurEnabled: false,
+      blurEnabled: true,
+      opticalRefraction: true,
+      setOpticalRefraction: opticalRefraction => set({opticalRefraction}),
       blurStrength: 60,
       setBlurEnabled: (blurEnabled: boolean) => set({blurEnabled}),
       setBlurStrength: (blurStrength: number) =>

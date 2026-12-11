@@ -45,7 +45,7 @@ const SettingsRowContent = ({
 }: SettingsRowContentProps) => (
   <SettingsSearchAnchor label={title}>
     <View
-      className="min-h-16 flex-row items-center px-4 py-3"
+      className="min-h-16 flex-row items-center px-5 py-4"
       style={{
         backgroundColor: isFocused
           ? colors.surfaceContainerHighest
@@ -56,7 +56,7 @@ const SettingsRowContent = ({
       }}>
       {icon ? (
         <View
-          className="mr-4 h-10 w-10 items-center justify-center rounded-full"
+          className="mr-4 h-11 w-11 items-center justify-center rounded-2xl"
           style={{backgroundColor: colors.secondaryContainer}}>
           <MaterialCommunityIcons
             name={icon}
@@ -67,7 +67,7 @@ const SettingsRowContent = ({
         </View>
       ) : null}
       <View className="mr-3 flex-1">
-        <AppText role="bodyLarge" className="text-m3-on-surface">
+        <AppText role="bodyLargeEmphasized" className="text-m3-on-surface">
           {title}
         </AppText>
         {description ? (

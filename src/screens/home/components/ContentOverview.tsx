@@ -168,9 +168,9 @@ const CompactChip = ({label}: {label: string}) => {
         backgroundColor: colors.surfaceContainerHigh,
         borderColor: colors.outlineVariant,
         borderWidth: 1,
-        borderRadius: 8,
-        paddingHorizontal: 9,
-        paddingVertical: 5,
+        borderRadius: 18,
+        paddingHorizontal: 12,
+        paddingVertical: 7,
       }}>
       <AppText role="labelMediumEmphasized" style={{color: colors.onSurface}}>
         {label}
@@ -331,7 +331,10 @@ const ContentOverview = ({
               <AppText
                 role="headlineMediumEmphasized"
                 numberOfLines={2}
-                style={{color: colors.onBackground}}>
+                style={{
+                  color: colors.onBackground,
+                  letterSpacing: -0.8,
+                }}>
                 {title || 'Unknown title'}
               </AppText>
             )}

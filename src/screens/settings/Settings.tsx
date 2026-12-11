@@ -1,3 +1,4 @@
+import RevaScreenHeading from '../../components/ui/RevaScreenHeading';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ScreenSafeArea from '../../components/ui/ScreenSafeArea';
 import ProviderAdultBadge from '../../components/ProviderAdultBadge';
@@ -177,7 +178,6 @@ import RenderProviderFlagIcon from '../../components/RenderProviderFLagIcon';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
 import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStorage';
-import GitHubStarButton from './components/GitHubStarButton';
 import DnsPreference from './components/DnsPreference';
 import Button from '../../components/ui/Button';
 import SearchField, {type SearchFieldRef} from '../../components/ui/SearchField';
@@ -345,11 +345,20 @@ const Settings = ({navigation}: Props) => {
             flexGrow: 1,
           }}>
           <View className="p-5">
-            <AppText
-              role="headlineLargeEmphasized"
-              className="mb-6 text-m3-on-background">
-              Settings
-            </AppText>
+            {isTV ? (
+              <AppText
+                role="headlineLargeEmphasized"
+                className="mb-6 text-m3-on-background">
+                Settings
+              </AppText>
+            ) : (
+              <View style={{marginBottom: 24}}>
+                <RevaScreenHeading
+                  title="Settings"
+                  eyebrow="MAKE REVA YOURS"
+                />
+              </View>
+            )}
 
             {isTV ? (
               <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20}}>
@@ -425,7 +434,7 @@ const Settings = ({navigation}: Props) => {
                             navigation.navigate(result.route);
                             break;
                           default:
-                            navigation.navigate(result.route, {setting: result.target ?? (result.label === result.page || result.page === 'Vega' ? undefined : result.label)});
+                            navigation.navigate(result.route, {setting: result.target ?? (result.label === result.page || result.page === 'Reva' ? undefined : result.label)});
                         }
                       }}
                     />
@@ -520,7 +529,7 @@ const Settings = ({navigation}: Props) => {
                   <DnsPreference />
                 </SettingsSection>
 
-                <SettingsSection title="Updates">
+                <SettingsSection title="Notifications">
                   <SettingsRow
                     title="Followed shows"
                     description={followedShowsDescription}
@@ -570,14 +579,19 @@ const Settings = ({navigation}: Props) => {
                   />
                 </SettingsSection>
 
-                <SettingsSection title="Vega">
+                <SettingsSection title="Reva">
                   <SettingsRow
-                    title={isPlayStore ? 'About Vega' : 'About & updates'}
-                    description={isPlayStore ? 'Version and app details' : 'Version, updates, and diagnostics'}
+                    title="Diagnostics and licenses"
+                    description="Version, troubleshooting and open-source credits"
                     icon="information-outline"
                     onPress={() => navigation.navigate('About')}
                   />
-                  <GitHubStarButton primary={colors.primary} />
+                  <SettingsRow
+                    title="Developer: Rakesh Sah"
+                    description="Reva by Rakesh"
+                    icon="code-tags"
+                    divider={false}
+                  />
                 </SettingsSection>
               </>
             )}

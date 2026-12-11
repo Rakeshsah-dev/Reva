@@ -15,6 +15,9 @@ import {
   Keyboard,
   type LayoutChangeEvent,
   Platform,
+  requireNativeComponent,
+  UIManager,
+  type ViewProps,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -45,14 +48,27 @@ interface GlassTabBarProps {
   onSelect: (index: number, options?: {skipHaptic?: boolean}) => boolean;
 }
 
+// Legacy view manager interop can be unavailable in tests or older builds.
+function resolveOpticalLens() {
+  try {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 33 &&
+        typeof requireNativeComponent === 'function' &&
+        UIManager?.getViewManagerConfig?.('RevaOpticalLens')) {
+      return requireNativeComponent<ViewProps>('RevaOpticalLens');
+    }
+  } catch { /* native blur remains available */ }
+  return View;
+}
+const RevaOpticalLens = resolveOpticalLens();
+
 const SUBPAGE_TRANSITION_MS = 200;
 const DARK_GLASS_GRADIENT_COLORS = [
-  'rgba(44, 44, 48, 0.46)',
-  'rgba(22, 22, 26, 0.46)',
+  'rgba(48, 48, 48, 0.38)',
+  'rgba(12, 12, 12, 0.40)',
 ];
 const LIGHT_GLASS_GRADIENT_COLORS = [
-  'rgba(255, 255, 255, 0.78)',
-  'rgba(242, 242, 247, 0.74)',
+  'rgba(255, 255, 255, 0.55)',
+  'rgba(242, 242, 242, 0.48)',
 ];
 
 const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
@@ -66,6 +82,8 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
   isLight: boolean;
   blurStrength: number;
 }) {
+  const opticalRefraction = useThemeStore(state => state.opticalRefraction);
+  const Lens = opticalRefraction ? RevaOpticalLens : View;
   const blurTargetRef = useMemo(
     () => (blurTarget ? {current: blurTarget} : undefined),
     [blurTarget],
@@ -74,14 +92,18 @@ const GlassTabBarBackdrop = React.memo(function GlassTabBarBackdrop({
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {blurActive && (Platform.OS === 'ios' || blurTarget) && (
-        <BlurView
-          style={StyleSheet.absoluteFill}
-          tint={isLight ? 'systemChromeMaterialLight' : 'systemChromeMaterialDark'}
-          intensity={Math.max(1, blurStrength)}
-          blurReductionFactor={3.5}
-          blurMethod={blurTarget ? 'dimezisBlurView' : undefined}
-          blurTarget={blurTargetRef}
-        />
+        <Lens
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}>
+          <BlurView
+            style={StyleSheet.absoluteFill}
+            tint={isLight ? 'systemChromeMaterialLight' : 'systemChromeMaterialDark'}
+            intensity={Math.max(1, blurStrength)}
+            blurReductionFactor={3.5}
+            blurMethod={blurTarget ? 'dimezisBlurView' : undefined}
+            blurTarget={blurTargetRef}
+          />
+        </Lens>
       )}
       <LinearGradient
         colors={
@@ -106,8 +128,8 @@ export const GlassTabBar = React.memo(function GlassTabBar({
   const isLight = isLightHex(colors.background);
   const blurSetting = useThemeStore(state => state.blurEnabled);
   const blurStrength = useThemeStore(state => state.blurStrength);
-  // Blur is opt-in and never used in light mode; otherwise the bar is plain translucent glass.
-  const useBlur = blurSetting && !isLight && blurStrength > 0;
+  // Use the existing native backdrop blur in either theme when enabled.
+  const useBlur = blurSetting && blurStrength > 0;
   const insets = useSafeAreaInsets();
   const {width: windowWidth} = useWindowDimensions();
   const reducedMotion = Boolean(useReducedMotion());
@@ -269,7 +291,7 @@ export const GlassTabBar = React.memo(function GlassTabBar({
             ]}>
             <GlassTabBarBackdrop
               blurStrength={blurStrength}
-                blurActive={useBlur && (blurActive)}
+                blurActive={useBlur && blurActive}
               blurTarget={blurTarget}
               isLight={isLight}
             />
@@ -336,11 +358,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
+    borderColor: 'rgba(255, 255, 255, 0.25)',
     overflow: 'hidden',
   },
   lightGlassBar: {
-    borderColor: 'rgba(20, 20, 24, 0.1)',
+    borderColor: 'rgba(20, 20, 20, 0.16)',
   },
   glassSelection: {
     position: 'absolute',
@@ -352,7 +374,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255, 255, 255, 0.06)',
   },
   lightGlassSelection: {
-    backgroundColor: 'rgba(20, 20, 24, 0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.60)',
     borderColor: 'rgba(20, 20, 24, 0.06)',
   },
   glassSelectionHighlight: {

@@ -1,4 +1,4 @@
-import {View, Text, TouchableOpacity, UIManager, findNodeHandle} from 'react-native';
+import {Image, View, Text, TouchableOpacity, UIManager, findNodeHandle} from 'react-native';
 import React from 'react';
 import {useState} from 'react';
 import useContentStore from '../lib/zustand/contentStore';
@@ -126,11 +126,15 @@ const Tutorial = () => {
       <Animated.View
         entering={FadeInRight.duration(500)}
         className="rounded-2xl p-6 w-full max-w-sm items-center">
-        <MaterialCommunityIcons
-          name="package-variant-closed"
-          size={64}
-          color={colors.onSurfaceVariant}
-          style={{marginBottom: 16}}
+        <Image
+          source={require('../../assets/reva/icon.png')}
+          resizeMode="contain"
+          style={{
+            width: 100,
+            height: 100,
+            borderRadius: 28,
+            marginBottom: 24,
+          }}
         />
         <Text
           style={{
@@ -140,7 +144,7 @@ const Tutorial = () => {
             textAlign: 'center',
             marginBottom: 16,
           }}>
-          No Provider Installed
+          Welcome to Reva
         </Text>
         <Text
           style={{

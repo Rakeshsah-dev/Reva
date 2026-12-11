@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import {useM3Colors, useM3HostTheme} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
+import GlassReflection from './GlassReflection';
+import {isLightHex} from '../../theme/seeds';
 
 interface MaterialDialogSurfaceProps {
   visible: boolean;
@@ -114,7 +116,9 @@ const MaterialDialogSurface = ({
               style={[
                 {
                   backgroundColor: colors.surfaceContainerHigh,
-                  borderRadius: 28,
+                  borderRadius: 32,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: colors.outlineVariant,
                   maxWidth: 420,
                   overflow: 'hidden',
                   padding: 24,
@@ -122,6 +126,7 @@ const MaterialDialogSurface = ({
                 },
                 style,
               ]}>
+              <GlassReflection light={isLightHex(colors.background)} corners={{borderRadius: 32}} />
               {children}
             </View>
           </RNHostView>
