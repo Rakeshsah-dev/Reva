@@ -80,11 +80,11 @@ describe('theme store', () => {
     expect(next.useThemeStore.getState().source).toBe('custom');
   });
 
-  it('defaults theme mode to dark and background style to default', () => {
+  it('defaults theme mode to dark and background style to Reva Dark', () => {
     const store = loadStores();
 
     expect(store.useThemeStore.getState().mode).toBe('dark');
-    expect(store.useThemeStore.getState().backgroundStyle).toBe('default');
+    expect(store.useThemeStore.getState().backgroundStyle).toBe('reva-dark');
   });
 
   it('persists theme mode and background style changes across reloads', () => {

@@ -21,3 +21,17 @@ jobs:
       - run: node --check plugins/splash-vector-resources.js
       - run: npx tsc --noEmit
       - run: npm test -- --runInBand
+
+  baseline:
+    name: Original baseline regression comparison
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '78601c4aff7ab867cf321fe4d0f3fffb8c779b59'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --runInBand
