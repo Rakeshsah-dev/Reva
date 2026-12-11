@@ -179,8 +179,10 @@ const AppearancePreference = () => {
           style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
           Use dark, light, or match your device setting
         </AppText>
-        <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 12}}>
-          {(['Light', 'Dark', 'AMOLED', 'Monet'] as const).map(label => {
+        <View style={{gap: 8, marginVertical: 12}}>
+          {([['Light', 'Dark'], ['AMOLED', 'Monet']] as const).map(row => (
+            <View key={row[0]} style={{flexDirection: 'row', gap: 8}}>
+              {row.map(label => {
             const selected = label === 'Monet' ? source === 'wallpaper' :
               source === 'custom' && primary.toUpperCase() === '#FFFFFF' &&
               (label === 'Light' ? mode === 'light' :
@@ -203,14 +205,16 @@ const AppearancePreference = () => {
                     setBackgroundStyle(label === 'Dark' ? 'reva-dark' : 'default');
                   }
                 }}
-                style={{width: '47%', minHeight: 58, borderWidth: 1,
+                style={{flex: 1, minWidth: 0, minHeight: 58, borderWidth: 1,
                   borderColor: selected ? colors.primary : colors.outlineVariant,
                   backgroundColor: selected ? colors.surfaceContainerHigh : colors.surfaceContainerLow,
                   alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.45 : 1}}>
                 <AppText role="labelLarge" style={{color: colors.onSurface}}>{label}</AppText>
               </TVFocusable>
             );
-          })}
+              })}
+            </View>
+          ))}
         </View>
         <ThemeModeSelector mode={mode} onSelect={setMode} />
       </View>

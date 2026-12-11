@@ -9,7 +9,7 @@ module.exports = {
     'node_modules/(?!(react-native|react-native-[^/]+|jest-react-native|@react-native[^/]*|@react-navigation|@expo|expo|expo-[^/]+|@dr.pogodin/react-native-fs|@shopify/flash-list)/)',
   ],
   moduleNameMapper: {
-    '^.+\\\\.css$': '<rootDir>/__mocks__/styleMock.js',
+    '[.]css$': '<rootDir>/__mocks__/styleMock.js',
     '^expo-updates$': '<rootDir>/__mocks__/expo-updates.js',
     '^expo-modules-core$': '<rootDir>/__mocks__/expo-modules-core.js',
     '^expo-constants$': '<rootDir>/__mocks__/expo-constants.js',
