@@ -1,0 +1,190 @@
+--- a/app.config.js
++++ b/app.config.js
+@@ -182,7 +182,7 @@
+           ? {googleServicesFile: androidGoogleServicesFile}
+           : {}),
+         package: PACKAGE_NAME,
+-        versionCode: 226,
++        versionCode: 227,
+         permissions: [
+           'FOREGROUND_SERVICE',
+           'FOREGROUND_SERVICE_DATA_SYNC',
+@@ -267,6 +267,7 @@
+   expo.name = 'Reva by Rakesh';
+   expo.displayName = 'Reva by Rakesh';
+   expo.slug = 'reva';
++  expo.version = '5.7.1-test.1';
+   expo.icon = './assets/reva/icon.png';
+   expo.updates = {enabled: false};
+   delete expo.runtimeVersion;
+--- a/src/components/AppDialog.tsx
++++ b/src/components/AppDialog.tsx
+@@ -206,6 +206,7 @@
+                 <RNHostView matchContents>
+                   <ScrollView nestedScrollEnabled style={{maxHeight: 300, width: 280}}>
+                     <ReactNativeText
++                      testID="app-dialog-message"
+                       style={{color: colors.onSurfaceVariant, fontSize: 14}}>
+                       {message}
+                     </ReactNativeText>
+--- a/src/components/media-console/components/HdrBadge.tsx
++++ b/src/components/media-console/components/HdrBadge.tsx
+@@ -84,7 +84,7 @@
+   // Dolby's symbol and lettering need comparable height, not the same width.
+   const iconHeight = status ? status.type === 'Dolby Vision'
+     ? 16 * scale : (32 * scale) / hdrIconWidth(status.type, 1) : 0;
+-  const buttonWidth = status ? Math.max(56 * scale, hdrIconWidth(status.type, iconHeight) + 32) : 0;
++  const buttonWidth = status ? Math.max(56 * scale, hdrIconWidth(status.type, iconHeight) + 32 * scale) : 0;
+   const width = status ? buttonWidth + 20 * scale : 0;
+   useEffect(() => {
+     onWidthChange?.(width);
+--- a/src/lib/services/providerDiagnostics.ts
++++ b/src/lib/services/providerDiagnostics.ts
+@@ -12,6 +12,7 @@
+   | 'catalog'
+   | 'posts'
+   | 'metadata'
++  | 'playback'
+   | 'episodes'
+   | 'streams';
+ 
+@@ -122,8 +123,8 @@
+ }> => {
+   const links = requireItems<Link>(
+     metadata.linkList,
+-    'metadata',
+-    'metadata playback links',
++    'playback',
++    'native playback links',
+   );
+   const episodeSeasons = links.filter(item => item?.episodesLink);
+ 
+@@ -145,7 +146,7 @@
+ 
+   const directLinks = links.flatMap(item => item.directLinks ?? []);
+   const directLink = pickRandom(
+-    requireItems(directLinks, 'metadata', 'direct playback links'),
++    requireItems(directLinks, 'playback', 'direct playback links'),
+   );
+   return {
+     directLink,
+@@ -212,7 +213,7 @@
+     effectiveSignal,
+   );
+ 
+-  const playable = await runStage('playback', 'metadata', onProgress, () =>
++  const playable = await runStage('playback', 'playback', onProgress, () =>
+     getPlayableLink(metadata, providerValue, effectiveSignal),
+   effectiveSignal);
+ 
+--- a/src/screens/settings/components/CurrentDownloadRow.tsx
++++ b/src/screens/settings/components/CurrentDownloadRow.tsx
+@@ -58,6 +58,7 @@
+   onResume,
+   onRetry,
+   onStartNow,
++  onWatch,
+   firstActionRef,
+   onFirstActionLayout,
+ }: {
+@@ -68,6 +69,7 @@
+   onResume: () => void;
+   onRetry: () => void;
+   onStartNow: () => void;
++  onWatch?: () => void;
+   firstActionRef?: React.RefObject<View | null>;
+   onFirstActionLayout?: () => void;
+ }) => {
+@@ -251,7 +253,27 @@
+         </Text>
+       )}
+ 
+-      <View className="mt-3 flex-row justify-end gap-2">
++      <View className="mt-3 flex-row flex-wrap justify-end gap-2">
++        {onWatch && (
++          <TVFocusable
++            testID={`watch-download-${item.id}`}
++            accessibilityRole="button"
++            accessibilityLabel={`Watch ${item.title}`}
++            onPress={onWatch}
++            borderRadius={14}
++            focusBorderColor={focusBorderColor}
++            style={{
++              alignItems: 'center',
++              backgroundColor: colors.secondaryContainer,
++              flexDirection: 'row',
++              gap: 6,
++              minHeight: 44,
++              paddingHorizontal: 12,
++            }}>
++            <MaterialCommunityIcons name="play" size={18} color={colors.onSecondaryContainer} />
++            <Text style={{color: colors.onSecondaryContainer}}>Watch</Text>
++          </TVFocusable>
++        )}
+         {item.status === 'queued' && (
+           <TVFocusable
+             testID={`start-now-download-${item.id}`}
+--- a/src/screens/settings/components/CurrentDownloadsSection.tsx
++++ b/src/screens/settings/components/CurrentDownloadsSection.tsx
+@@ -13,6 +13,10 @@
+ import {useShallow} from 'zustand/react/shallow';
+ import {useM3Colors} from '../../../theme/M3PaletteContext';
+ import CurrentDownloadRow from './CurrentDownloadRow';
++import {useNavigation} from '@react-navigation/native';
++import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
++import type {RootStackParamList} from '../../../App';
++import {getDownloadPlayerParams} from '../../../lib/downloadPlayback';
+ 
+ const CurrentDownloadsSection = ({
+   primary,
+@@ -24,6 +28,7 @@
+   onFirstActionLayout?: () => void;
+ }) => {
+   const colors = useM3Colors();
++  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+   const downloads = useDownloadsStore(useShallow(selectCurrentDownloads));
+ 
+ 
+@@ -52,22 +57,26 @@
+           </Text>
+         </View>
+       </View>
+-      {downloads.map((item, index) => (
+-        <CurrentDownloadRow
+-          key={item.id}
+-          item={item}
+-          primary={primary}
+-          firstActionRef={index === 0 ? firstActionRef : undefined}
+-          onFirstActionLayout={index === 0 ? onFirstActionLayout : undefined}
+-          onCancel={() => cancelDownload(item.id).catch(console.error)}
+-          onPause={() => pauseDownload(item.id).catch(console.error)}
+-          onResume={() => resumeDownload(item.id).catch(console.error)}
+-          onRetry={() => retryDownload(item.id).catch(console.error)}
+-          onStartNow={() =>
+-            startQueuedDownloadNow(item.id).catch(console.error)
+-          }
+-        />
+-      ))}
++      {downloads.map((item, index) => {
++        const playerParams = getDownloadPlayerParams(item);
++        return (
++          <CurrentDownloadRow
++            key={item.id}
++            item={item}
++            primary={primary}
++            firstActionRef={index === 0 ? firstActionRef : undefined}
++            onFirstActionLayout={index === 0 ? onFirstActionLayout : undefined}
++            onWatch={playerParams ? () => navigation.navigate('Player', playerParams) : undefined}
++            onCancel={() => cancelDownload(item.id).catch(console.error)}
++            onPause={() => pauseDownload(item.id).catch(console.error)}
++            onResume={() => resumeDownload(item.id).catch(console.error)}
++            onRetry={() => retryDownload(item.id).catch(console.error)}
++            onStartNow={() =>
++              startQueuedDownloadNow(item.id).catch(console.error)
++            }
++          />
++        );
++      })}
+     </View>
+   );
+ };
