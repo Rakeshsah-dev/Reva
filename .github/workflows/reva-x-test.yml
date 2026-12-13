@@ -1,0 +1,166 @@
+name: Reva X signed internal test
+on:
+  push:
+    branches: [reva-x-test]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      APP_VARIANT: standalone
+      CI: 'true'
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply reviewed Reva X foundation patch
+        run: |
+          echo "c0e931f262b50ac6ab2db3ce8c6137601d067155967f9fa8e5019ba6a54ac697  reva-x-foundation-227.patch" | sha256sum --check
+          git apply --check reva-x-foundation-227.patch
+          git apply reva-x-foundation-227.patch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+      - name: Check independent signing credentials
+        env:
+          KS: ${{ secrets.REVA_KEYSTORE_BASE64 }}
+          SP: ${{ secrets.REVA_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.REVA_KEY_ALIAS }}
+          KP: ${{ secrets.REVA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KS" || -z "$SP" || -z "$AL" || -z "$KP" ]]; then
+            echo 'Configure all four REVA signing secrets before building.' >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KS" | base64 --decode > "$RUNNER_TEMP/reva-release.keystore"
+      - run: npm ci
+      - uses: ./.github/actions/ffmpeg-armv7
+      - name: Generate standalone native project
+        run: |
+          npm run build:sandbox
+          npx expo prebuild --platform android --clean --no-install
+      - name: Compile signed release APK
+        env:
+          MYAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.REVA_KEYSTORE_PASSWORD }}
+          MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.REVA_KEY_ALIAS }}
+          MYAPP_UPLOAD_KEY_PASSWORD: ${{ secrets.REVA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export MYAPP_UPLOAD_STORE_FILE="$RUNNER_TEMP/reva-release.keystore"
+          cd android
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease \
+            -Pandroid.injected.signing.store.file="$MYAPP_UPLOAD_STORE_FILE" \
+            -Pandroid.injected.signing.store.password="$MYAPP_UPLOAD_STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$MYAPP_UPLOAD_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$MYAPP_UPLOAD_KEY_PASSWORD" \
+            --stacktrace
+      - name: Verify package, release bundle and signature
+        env:
+          MYAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.REVA_KEYSTORE_PASSWORD }}
+          MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.REVA_KEY_ALIAS }}
+          MYAPP_UPLOAD_KEY_PASSWORD: ${{ secrets.REVA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+
+          echo "Selecting Android build tools"
+          tools=""
+          while IFS= read -r candidate; do
+            if [[ -x "$candidate/apksigner" && -x "$candidate/aapt" ]]; then
+              tools="$candidate"
+              break
+            fi
+          done < <(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr)
+
+          [[ -n "$tools" ]] || fail "Android build tools missing"
+          echo "Using $tools"
+
+          expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/reva-release.keystore" -storepass:env MYAPP_UPLOAD_STORE_PASSWORD -alias "$MYAPP_UPLOAD_KEY_ALIAS" | sha256sum | cut -d' ' -f1) || fail "Cannot read signing certificate"
+
+          [[ "$expected" == "f09e4336f2e45c191ff3aaeba5d6de7c7d604458daa5599c3590547b22bff283" ]] || fail "Signing key does not match the installed Reva release"
+
+          mkdir -p apks
+          echo "Available APK files:"
+          find android/app/build/outputs -type f -name '*.apk'
+
+          shopt -s nullglob
+          files=(android/app/build/outputs/apk/release/*.apk)
+          [[ "${#files[@]}" -gt 0 ]] || fail "No release APK found"
+
+          for apk in "${files[@]}"; do
+            [[ "$apk" != *unsigned* ]] || continue
+
+            echo "Verifying $(basename "$apk")"
+
+            badging=$("$tools/aapt" dump badging "$apk") || fail "Cannot read APK manifest"
+
+            package=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$badging")
+            echo "Package: $package"
+
+            [[ "$package" == "com.rakesh.reva" ]] || fail "Incorrect package ID"
+            grep -q "^package: .*versionCode='227' .*versionName='5.7.1-test.1'" <<< "$badging" || fail "Incorrect test version"
+
+            if grep -q '^application-debuggable' <<< "$badging"; then
+              fail "Debuggable APK rejected"
+            fi
+
+            echo "Checking bundled JavaScript"
+            unzip -Z1 "$apk" > "$RUNNER_TEMP/reva-apk-entries.txt"
+
+            if ! grep -Fxq 'assets/index.android.bundle' "$RUNNER_TEMP/reva-apk-entries.txt"; then
+              grep -Ei 'bundle|\.hbc$' "$RUNNER_TEMP/reva-apk-entries.txt" || true
+              fail "Embedded JavaScript bundle missing"
+            fi
+
+            echo "Signing APK with permanent Reva certificate"
+
+            mkdir -p "$RUNNER_TEMP/signed-apks"
+
+            signed="$RUNNER_TEMP/signed-apks/$(basename "$apk")"
+
+            "$tools/apksigner" sign \
+              --ks "$RUNNER_TEMP/reva-release.keystore" \
+              --ks-type PKCS12 \
+              --ks-key-alias "$MYAPP_UPLOAD_KEY_ALIAS" \
+              --ks-pass env:MYAPP_UPLOAD_STORE_PASSWORD \
+              --key-pass env:MYAPP_UPLOAD_KEY_PASSWORD \
+              --out "$signed" \
+              "$apk" || fail "Explicit APK signing failed"
+
+            apk="$signed"
+
+            echo "Verifying permanent signing certificate"
+
+            "$tools/apksigner" verify --verbose --print-certs "$apk" || fail "Invalid APK signature"
+
+            test -f "$tools/lib/apksigner.jar" || fail "APK verification library missing"
+
+            java --class-path "$tools/lib/apksigner.jar" scripts/VerifyRevaSigner.java "$apk" "$expected" || fail "Permanent certificate verification failed"
+
+            echo "Permanent signature verified successfully"
+
+            echo "Checking FFmpeg libraries"
+            python3 scripts/check-ffmpeg-abis.py "$apk" || fail "FFmpeg ABI check failed"
+
+            cp "$apk" "apks/$(basename "$apk")"
+            echo "APK verification PASSED"
+          done
+
+          test -n "$(find apks -name '*.apk' -print -quit)" || fail "No verified APK available"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reva-X-Foundation-Test-227
+          path: apks/*.apk
+          if-no-files-found: error
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/reva-release.keystore"
