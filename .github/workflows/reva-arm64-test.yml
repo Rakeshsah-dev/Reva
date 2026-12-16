@@ -50,7 +50,7 @@ jobs:
           apk=out/Reva-by-Rakesh-5.7.0-arm64.apk
           "$TOOLS/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias "$AL" --ks-pass env:SP --key-pass env:KP --v4-signing-enabled false --out "$apk" arm64-unsigned.apk
           "$TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee verified.txt
-          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" verified.txt
+          grep -Eq "^(Signer #1 |V[0-9.]+ Signer: )certificate SHA-256 digest: $expected$" verified.txt
           "$TOOLS/zipalign" -c -P 16 4 "$apk"
           "$TOOLS/aapt" dump badging "$apk" > badging.txt
           grep -E "^package: name='com.rakesh.reva' versionCode='226' versionName='5.7.0'" badging.txt
