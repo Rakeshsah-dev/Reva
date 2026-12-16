@@ -1,0 +1,84 @@
+name: Reva 5.7.0 ARM64 signed test
+on:
+  push:
+    branches: [reva-arm64-5.7.0-test]
+    paths: [.github/workflows/reva-arm64-test.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Verify public APK and retain only ARM64 libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          for candidate in "$ANDROID_HOME"/build-tools/*; do
+            if [[ -x "$candidate/apksigner" && -x "$candidate/zipalign" && -x "$candidate/aapt" ]] && [[ "$("$candidate/zipalign" -h 2>&1 || true)" == *"-P"* ]]; then
+              TOOLS="$candidate"
+            fi
+          done
+          test -n "${TOOLS:-}"
+          echo "TOOLS=$TOOLS" >> "$GITHUB_ENV"
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 'https://github.com/Rakeshsah-dev/Reva/releases/download/v5.7.0/Reva.by.Rakesh.apk' -o universal.apk
+          echo '54e1cbc9b4f31a73a319d20aca827129f72c17dc5eac27c9a3b90fc5ea2385c4  universal.apk' | sha256sum --check
+          "$TOOLS/apksigner" verify --print-certs universal.apk | grep -F 'f09e4336f2e45c191ff3aaeba5d6de7c7d604458daa5599c3590547b22bff283'
+          cp universal.apk arm64-unrounded.apk
+          zip -q -d arm64-unrounded.apk 'lib/armeabi-v7a/*'
+          zip -q -d arm64-unrounded.apk 'META-INF/REVA.SF' 'META-INF/REVA.RSA' 'META-INF/MANIFEST.MF'
+          "$TOOLS/zipalign" -P 16 -f 4 arm64-unrounded.apk arm64-unsigned.apk
+      - name: Sign with the existing Reva key and verify the package
+        shell: bash
+        env:
+          KS: ${{ secrets.REVA_KEYSTORE_BASE64 }}
+          SP: ${{ secrets.REVA_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.REVA_KEY_ALIAS }}
+          KP: ${{ secrets.REVA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/reva-arm64.XXXXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          test -n "$KS" && test -n "$SP" && test -n "$AL" && test -n "$KP"
+          printf '%s' "$KS" | base64 --decode > "$key"
+          expected=f09e4336f2e45c191ff3aaeba5d6de7c7d604458daa5599c3590547b22bff283
+          cert="$(keytool -exportcert -keystore "$key" -storepass:env SP -alias "$AL" | sha256sum | cut -d ' ' -f 1)"
+          test "$cert" = "$expected"
+          mkdir -p out
+          apk=out/Reva-by-Rakesh-5.7.0-arm64.apk
+          "$TOOLS/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias "$AL" --ks-pass env:SP --key-pass env:KP --v4-signing-enabled false --out "$apk" arm64-unsigned.apk
+          "$TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee verified.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" verified.txt
+          "$TOOLS/zipalign" -c -P 16 4 "$apk"
+          "$TOOLS/aapt" dump badging "$apk" > badging.txt
+          grep -E "^package: name='com.rakesh.reva' versionCode='226' versionName='5.7.0'" badging.txt
+          grep -Fx "native-code: 'arm64-v8a'" badging.txt
+          if grep -q '^application-debuggable' badging.txt; then exit 1; fi
+          python3 - "$apk" <<'PY'
+          import hashlib, os, re, sys, zipfile
+          def compare(path, universal=False):
+              with zipfile.ZipFile(path) as z:
+                  names = z.namelist()
+                  assert len(set(names)) == len(names)
+                  return {i.filename: hashlib.sha256(z.read(i)).digest() for i in z.infolist()
+                    if not re.fullmatch(r'META-INF/(MANIFEST.MF|[^/]+\.(RSA|DSA|EC|SF))', i.filename)
+                    and not (universal and i.filename.startswith('lib/armeabi-v7a/'))}
+          old = compare('universal.apk', True)
+          new = compare(sys.argv[1])
+          assert old == new, f'Payload changed: {set(old) ^ set(new)}'
+          assert 'assets/index.android.bundle' in new
+          assert 'lib/arm64-v8a/libavcodec.so' in new
+          assert {p.split('/')[1] for p in new if p.startswith('lib/') and p.endswith('.so')} == {'arm64-v8a'}
+          print('All retained files byte-identical to the signed universal release.')
+          print('Universal bytes:', os.path.getsize('universal.apk'))
+          print('ARM64 bytes:', os.path.getsize(sys.argv[1]))
+          PY
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reva-5.7.0-ARM64-Signed
+          path: out/Reva-by-Rakesh-5.7.0-arm64.apk
+          retention-days: 14
+          if-no-files-found: error
