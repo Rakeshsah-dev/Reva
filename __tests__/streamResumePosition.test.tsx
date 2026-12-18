@@ -7,15 +7,18 @@ const Harness = ({
   episode,
   stream,
   saved,
+  initial,
 }: {
   episode: string;
   stream: object;
   saved: number;
+  initial?: number;
 }) => {
   resume = useStreamResumePosition({
     episodeKey: episode,
     stream,
     savedPosition: saved,
+    initialPosition: initial,
     videoPositionRef,
   });
   return null;
@@ -26,9 +29,21 @@ const serverB = {link: 'b'};
 const serverC = {link: 'c'};
 
 let tree: renderer.ReactTestRenderer | undefined;
-const render = (episode: string, stream: object, saved: number) =>
+const render = (
+  episode: string,
+  stream: object,
+  saved: number,
+  initial?: number,
+) =>
   act(() => {
-    const element = <Harness episode={episode} stream={stream} saved={saved} />;
+    const element = (
+      <Harness
+        episode={episode}
+        stream={stream}
+        saved={saved}
+        initial={initial}
+      />
+    );
     if (tree) {
       tree.update(element);
     } else {
@@ -114,4 +129,16 @@ it('keeps the position a playing stream is reloaded at', () => {
   loadAndPlayTo(2500);
   render('ep1', serverB, 600);
   expect(resume.getStartPosition()).toBe(2500);
+});
+
+it('uses the reel timestamp once, then respects server changes and other episodes', () => {
+  render('ep1', serverA, 610, 121.5);
+  expect(resume.getStartPosition()).toBe(121.5);
+  loadAndPlayTo(143);
+  render('ep1', serverB, 610, 121.5);
+  expect(resume.getStartPosition()).toBe(143);
+  render('ep2', serverC, 58, 121.5);
+  expect(resume.getStartPosition()).toBe(58);
+  render('ep1', serverA, 143, 121.5);
+  expect(resume.getStartPosition()).toBe(143);
 });

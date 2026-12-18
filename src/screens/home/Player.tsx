@@ -1611,6 +1611,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       episodeKey: getEpisodeIdentity(activeEpisode),
       stream: selectedStream,
       savedPosition: watchedDuration,
+      initialPosition: route.params.reelStartSeconds,
       videoPositionRef,
     });
 

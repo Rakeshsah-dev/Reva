@@ -265,6 +265,7 @@ const upstreamConfig = () => {
 module.exports = () => {
   const {expo} = upstreamConfig();
   expo.name = 'Reva by Rakesh';
+  if (process.env.REVA_REELS_TEST === '1') expo.version = appVersion + '-reels';
   expo.displayName = 'Reva by Rakesh';
   expo.slug = 'reva';
   expo.icon = './assets/reva/icon.png';

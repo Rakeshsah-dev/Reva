@@ -15,6 +15,17 @@ jest.mock('../src/lib/tv/constants', () => ({isTV: false}));
 jest.mock('react-native-drawer-layout', () => ({Drawer: 'Drawer'}));
 jest.mock('react-native-gesture-handler', () => ({GestureHandlerRootView: require('react-native').View}));
 jest.mock('@shopify/flash-list', () => ({FlashList: (props: any) => require('react').createElement('List', props, props.ListHeaderComponent)}));
+jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'Icon');
+jest.mock('../src/components/ui/GlassReflection', () => 'Reflection');
+jest.mock('../src/components/ui/SoftTopBlur', () => 'Blur');
+jest.mock('../src/components/HomeProviderSearch', () => 'Search');
+jest.mock('../src/theme/ThemeBackdropContext', () => ({useThemeBackdrop: () => 'Backdrop'}));
+jest.mock('react-native-safe-area-context', () => ({useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true, default: {View: 'AnimatedView'},
+  useSharedValue: (value: number) => ({value}), useAnimatedStyle: (factory: () => unknown) => factory(),
+}));
+jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 jest.mock('../src/components/Hero', () => 'Hero');
 jest.mock('../src/components/Slider', () => 'Slider');
 jest.mock('../src/components/ProviderDrawer', () => 'ProviderDrawer');
@@ -34,12 +45,24 @@ it('keeps hero controls paused through closing and enables reopening after compl
   expect(drawer().props.open).toBe(true);
   expect(hero().props.isDrawerOpen).toBe(true);
   act(() => drawer().props.onClose());
-  expect(drawer().props.open).toBe(true);
+  // Native close clears the open flag immediately, but hero controls stay
+  // paused while the drawer finishes its animation.
+  expect(drawer().props.open).toBe(false);
   expect(hero().props.isDrawerOpen).toBe(true);
   act(() => drawer().props.onTransitionEnd(true));
   expect(hero().props.isDrawerOpen).toBe(false);
   expect(drawer().props.open).toBe(false);
   act(() => hero().props.onOpenDrawer());
   expect(drawer().props.open).toBe(true);
+  act(() => tree.unmount());
+});
+
+it('opens Reels from the Android Home header without replacing Search', () => {
+  const navigate = jest.fn();
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {tree = renderer.create(<Home {...({navigation: {navigate}} as any)} />);});
+  act(() => tree.root.findAllByProps({accessibilityLabel: 'Open Reels'})[0].props.onPress());
+  expect(navigate).toHaveBeenCalledWith('Reels');
+  expect(tree.root.findAllByProps({accessibilityLabel: 'Search content'}).length).toBeGreaterThan(0);
   act(() => tree.unmount());
 });

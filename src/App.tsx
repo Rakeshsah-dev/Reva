@@ -215,6 +215,7 @@ export type HomeStackParamList = {
 };
 
 export type RootStackParamList = {
+  Reels: undefined;
   TabStack:
     | {
         screen?: keyof TabStackParamList;
@@ -246,6 +247,8 @@ export type RootStackParamList = {
     alwaysCast?: boolean;
     // Plays first, before online servers load (an unfinished download).
     initialStream?: Stream;
+    /** Explicit one-time position for Continue from here in Reels, in seconds. */
+    reelStartSeconds?: number;
   };
 };
 
@@ -814,6 +817,11 @@ function ThemedAppShell({
                 screenListeners={navigationWorkListeners}
                 screenOptions={rootStackScreenOptions}>
                 <Stack.Screen name="TabStack" component={TabStack} />
+                <Stack.Screen
+                  name="Reels"
+                  getComponent={() => require('./screens/home/Reels').default}
+                  options={{freezeOnBlur: false, animation: 'slide_from_bottom'}}
+                />
                 <Stack.Screen
                   name="Player"
                   component={Player}

@@ -47,18 +47,25 @@ export const useStreamResumePosition = ({
   episodeKey,
   stream,
   savedPosition,
+  initialPosition,
   videoPositionRef,
 }: {
   episodeKey: string;
   stream: unknown;
   savedPosition: number;
+  initialPosition?: number;
   videoPositionRef: MutableRefObject<{position: number}>;
 }) => {
   const stateRef = useRef<StreamResumeState>({
     episodeKey,
     stream,
     loaded: false,
-    carriedPosition: null,
+    // The initial episode can explicitly open at a scene. Switching to a
+    // different episode clears this override in nextStreamResumeState.
+    carriedPosition:
+      initialPosition && Number.isFinite(initialPosition) && initialPosition > 0
+        ? initialPosition
+        : null,
   });
   stateRef.current = nextStreamResumeState(
     stateRef.current,

@@ -40,7 +40,8 @@ import {
 import type {HomePageData} from '../../lib/getHomepagedata';
 import ProviderDrawer from '../../components/ProviderDrawer';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {HomeStackParamList} from '../../App';
+import type {HomeStackParamList, RootStackParamList} from '../../App';
+import type {CompositeScreenProps} from '@react-navigation/native';
 import {Drawer} from 'react-native-drawer-layout';
 import {Post} from '../../lib/providers/types';
 import Tutorial from '../../components/Touturial';
@@ -56,7 +57,10 @@ import {isTV} from '../../lib/tv/constants';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 
-type Props = NativeStackScreenProps<HomeStackParamList, 'Home'>;
+type Props = CompositeScreenProps<
+  NativeStackScreenProps<HomeStackParamList, 'Home'>,
+  NativeStackScreenProps<RootStackParamList>
+>;
 
 type HomeRow = {
   key: string;
@@ -81,7 +85,7 @@ const homeRowType = (row: HomeRow) =>
 // ready so fast D-pad presses do not run past the rendered content.
 const HOME_DRAW_DISTANCE = isTV ? 800 : 250;
 
-const Home = ({}: Props) => {
+const Home = ({navigation}: Props) => {
   const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
   const colors = useM3Colors();
   const ThemeBackdrop = useThemeBackdrop();
@@ -119,6 +123,7 @@ const Home = ({}: Props) => {
   );
 
   const provider = useBrowsingProvider();
+  const openReels = useCallback(() => navigation.navigate('Reels'), [navigation]);
   const pendingProvider = React.useRef<ProviderExtension | null>(null);
   const pendingSwitchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const commitPendingProvider = useCallback(() => {
@@ -470,6 +475,7 @@ const Home = ({}: Props) => {
                     <View style={{paddingTop: top}}>
                       <RevaHomeHeader
                         provider={provider.display_name}
+                        onReels={openReels}
                         onMenu={showMenu && !disableDrawer
                           ? openDrawer
                           : undefined}
@@ -483,6 +489,12 @@ const Home = ({}: Props) => {
                     isVisible={heroVisible && !searchOpen}
                     onOpenDrawer={openDrawer}
                   />
+                  {!revaMobile && (
+                    <View style={{paddingHorizontal: 20, paddingVertical: 8}}>
+                      <HeroTopButton filled icon="movie-open-play-outline" iconColor="#fff"
+                        label="Open Reels" onPress={openReels} />
+                    </View>
+                  )}
                   {showContinueWatching && <ContinueWatching />}
                 </>
               }

@@ -1,0 +1,104 @@
+name: Reva Reels signed test
+on:
+  push:
+    branches: [reva-reels-test]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reva-reels-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/reva-reels-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    env:
+      APP_VARIANT: standalone
+      REVA_REELS_TEST: '1'
+      EXPO_NO_TELEMETRY: '1'
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+      - run: npm ci
+      - name: Check Reels, player and navigation
+        run: |
+          npm run build:sandbox
+          npx tsc --noEmit
+          npx jest --runInBand --silent __tests__/reels __tests__/streamResumePosition.test.tsx __tests__/homeDrawerLifecycle.test.tsx __tests__/titleHoldPreview.test.tsx __tests__/liveTimeline.test.ts __tests__/glassTabBar.test.tsx
+      - uses: ./.github/actions/ffmpeg-armv7
+      - name: Generate standalone Android project
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Assemble release with the embedded Hermes bundle
+        working-directory: android
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
+          KS: ${{ secrets.REVA_KEYSTORE_BASE64 }}
+          MYAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.REVA_KEYSTORE_PASSWORD }}
+          MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.REVA_KEY_ALIAS }}
+          MYAPP_UPLOAD_KEY_PASSWORD: ${{ secrets.REVA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export MYAPP_UPLOAD_STORE_FILE="$(mktemp "$RUNNER_TEMP/reva.XXXXXXXX")"
+          trap 'rm -f "$MYAPP_UPLOAD_STORE_FILE"' EXIT
+          printf '%s' "$KS" | base64 --decode > "$MYAPP_UPLOAD_STORE_FILE"
+          unset KS
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx6656m -XX:MaxMetaspaceSize=1024m' --stacktrace
+      - name: Sign and verify test APK
+        env:
+          KS: ${{ secrets.REVA_KEYSTORE_BASE64 }}
+          SP: ${{ secrets.REVA_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.REVA_KEY_ALIAS }}
+          KP: ${{ secrets.REVA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -Vr | head -n1)"
+          test -x "$tools/apksigner"
+          key="$(mktemp "$RUNNER_TEMP/reva.XXXXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KS" | base64 --decode > "$key"
+          expected=f09e4336f2e45c191ff3aaeba5d6de7c7d604458daa5599c3590547b22bff283
+          actual=$(keytool -exportcert -keystore "$key" -storepass:env SP -alias "$AL" | sha256sum | cut -d' ' -f1)
+          test "$expected" = "$actual"
+          mkdir -p out
+          apk=out/Reva-5.7.0-Reels-test.apk
+          dir=android/app/build/outputs/apk/release
+          files=("$dir"/*.apk)
+          test "${#files[@]}" -eq 1 && test -f "${files[0]}" || exit 1
+          input="${files[0]}"
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias "$AL" --ks-pass env:SP --key-pass env:KP --v4-signing-enabled false --out "$apk" "$input"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          java --class-path "$tools/lib/apksigner.jar" scripts/VerifyRevaSigner.java "$apk" "$expected"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/manifest.txt"
+          grep -E "^package: name='com.rakesh.reva' versionCode='226' versionName='5.7.0-reels'" "$RUNNER_TEMP/manifest.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/manifest.txt"; then exit 1; fi
+          unzip -p "$apk" assets/index.android.bundle > "$RUNNER_TEMP/reva.bundle"
+          grep -aFq 'reel-video' "$RUNNER_TEMP/reva.bundle"
+          python3 scripts/check-ffmpeg-abis.py "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Reva-Reels-Signed
+          path: out/Reva-5.7.0-Reels-test.apk
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
