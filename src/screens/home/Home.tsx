@@ -8,9 +8,7 @@ import {
 import {
   ActivityIndicator,
   Image,
-  Modal,
   Platform,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -25,7 +23,7 @@ import useTitlePreviewStore from '../../lib/zustand/titlePreviewStore';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {useFocusEffect, useIsFocused} from '@react-navigation/native';
 import SoftTopBlur from '../../components/ui/SoftTopBlur';
-import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
+import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import HomeProviderSearch from '../../components/HomeProviderSearch';
 import HeroOptimized, {HeroTopButton} from '../../components/Hero';
@@ -40,7 +38,7 @@ import {
 import type {HomePageData} from '../../lib/getHomepagedata';
 import ProviderDrawer from '../../components/ProviderDrawer';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {HomeStackParamList} from '../../App';
+import type {HomeStackParamList, RootStackParamList} from '../../App';
 import {Drawer} from 'react-native-drawer-layout';
 import {Post} from '../../lib/providers/types';
 import Tutorial from '../../components/Touturial';
@@ -49,7 +47,9 @@ import {StatusBar} from 'expo-status-bar';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
-import {isLightHex} from '../../theme/seeds';
+import {isLightHex, mixHex} from '../../theme/seeds';
+import useCopperHeroStore from '../../lib/zustand/copperHeroStore';
+import CopperProviderWheel from './components/CopperProviderWheel';
 import ContinueWatching from '../../components/ContinueWatching';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {isTV} from '../../lib/tv/constants';
@@ -81,11 +81,19 @@ const homeRowType = (row: HomeRow) =>
 // ready so fast D-pad presses do not run past the rendered content.
 const HOME_DRAW_DISTANCE = isTV ? 800 : 250;
 
-const Home = ({}: Props) => {
+const Home = ({navigation}: Props) => {
   const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
   const colors = useM3Colors();
   const ThemeBackdrop = useThemeBackdrop();
   const lightSurface = isLightHex(colors?.background);
+  const accent = useCopperHeroStore(state => state.accent);
+  const setAccent = useCopperHeroStore(state => state.setAccent);
+  const homeTone = mixHex(accent, colors.background || '#121517', lightSurface ? 0.93 : 0.86);
+  const pageTint = useSharedValue(homeTone);
+  useEffect(() => {
+    pageTint.set(withTiming(homeTone, {duration: 330}));
+  }, [homeTone, pageTint]);
+  const heroTintStyle = useAnimatedStyle(() => ({backgroundColor: pageTint.get()}));
   const pinned = Platform.OS === 'ios' && !isTV;
   const revaMobile = Platform.OS === 'android' && !isTV;
   const {top} = useSafeAreaInsets();
@@ -103,6 +111,7 @@ const Home = ({}: Props) => {
   const isFocused = useIsFocused();
   const [statusBarScrimVisible, setStatusBarScrimVisible] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [wheelOpen, setWheelOpen] = useState(false);
   // Keep Home controls/hero paused until the closing slide completes.
   const [drawerSceneActive, setDrawerSceneActive] = useState(false);
   const [manualRefreshing, setManualRefreshing] = useState(false);
@@ -119,6 +128,20 @@ const Home = ({}: Props) => {
   );
 
   const provider = useBrowsingProvider();
+  const openProviderWheel = useCallback(() => {
+    if (!isTV && disableDrawer) return;
+    setWheelOpen(true);
+  }, [disableDrawer]);
+  const closeProviderWheel = useCallback(() => setWheelOpen(false), []);
+  const useWheelProvider = useCallback((item: ProviderExtension) => {
+    useContentStore.getState().setProvider(item);
+  }, []);
+  const manageProviders = useCallback(() => {
+    setWheelOpen(false);
+    navigation.getParent()?.getParent<NativeStackScreenProps<RootStackParamList>['navigation']>()?.navigate(
+      'TabStack', {screen: 'SettingsStack', params: {screen: 'Extensions'}},
+    );
+  }, [navigation]);
   const pendingProvider = React.useRef<ProviderExtension | null>(null);
   const pendingSwitchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const commitPendingProvider = useCallback(() => {
@@ -213,12 +236,14 @@ const Home = ({}: Props) => {
 
   React.useEffect(() => {
     setHeroes(heroPosts);
-  }, [heroPosts, setHeroes]);
+    if (!heroPosts.length) setAccent();
+  }, [heroPosts, setAccent, setHeroes]);
 
   useFocusEffect(
     useCallback(() => {
-      return scheduleWhenIdle(() => syncFromSharedFolder());
-    }, []),
+      const cancel = scheduleWhenIdle(() => syncFromSharedFolder());
+      return () => {cancel(); closeProviderWheel();};
+    }, [closeProviderWheel]),
   );
 
   // Optimized refresh handler
@@ -306,6 +331,7 @@ const Home = ({}: Props) => {
         error={item.error}
         deferPosts={item.deferPosts}
         enableHoldPreview
+        copperHome
       />
     ),
     [providerValue],
@@ -362,7 +388,7 @@ const Home = ({}: Props) => {
         {isFocused && <StatusBar style={lightSurface ? 'dark' : 'light'} />}
         <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
           {revaMobile && <RevaHomeHeader />}
-          {showContinueWatching && <ContinueWatching localOnly />}
+          {showContinueWatching && <ContinueWatching localOnly copperHome />}
           <View style={{flex: 1, minHeight: 400}}>
             {hasInstalledProviders && installedProviders.length === 0 ? (
               <AppText role="bodyLarge" style={{padding: 20, color: colors.onSurfaceVariant}}>
@@ -380,6 +406,7 @@ const Home = ({}: Props) => {
       <View style={{flex: 1}}>
         <View className="flex-1 bg-m3-background">
           <ThemeBackdrop />
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {opacity: lightSurface ? 0.55 : 0.89}, heroTintStyle]} />
           <Drawer
             open={!isTV && isDrawerOpen}
             onOpen={openDrawer}
@@ -392,8 +419,8 @@ const Home = ({}: Props) => {
             drawerPosition="left"
             drawerType="front"
             drawerStyle={{width: revaMobile ? 280 : 200, backgroundColor: 'transparent', ...(pinned ? {borderTopRightRadius: 14, borderBottomRightRadius: 14, overflow: 'hidden' as const} : {})}}
-            swipeEdgeWidth={disableDrawer ? 0 : 70}
-            swipeEnabled={!disableDrawer && !isTV}
+            swipeEdgeWidth={disableDrawer || wheelOpen ? 0 : 18}
+            swipeEnabled={!disableDrawer && !isTV && !wheelOpen}
             renderDrawerContent={() =>
               !disableDrawer && !isTV ? (
                 <ProviderDrawer
@@ -471,7 +498,7 @@ const Home = ({}: Props) => {
                       <RevaHomeHeader
                         provider={provider.display_name}
                         onMenu={showMenu && !disableDrawer
-                          ? openDrawer
+                          ? openProviderWheel
                           : undefined}
                         onSearch={() => setSearchOpen(true)}
                       />
@@ -479,11 +506,11 @@ const Home = ({}: Props) => {
                   )}
                   <HeroOptimized
                     externalControls={pinned || revaMobile}
-                    isDrawerOpen={isTV ? isDrawerOpen : drawerSceneActive}
+                    isDrawerOpen={wheelOpen || drawerSceneActive}
                     isVisible={heroVisible && !searchOpen}
-                    onOpenDrawer={openDrawer}
+                    onOpenDrawer={openProviderWheel}
                   />
-                  {showContinueWatching && <ContinueWatching />}
+                  {showContinueWatching && <ContinueWatching copperHome />}
                 </>
               }
               ListFooterComponent={
@@ -507,7 +534,7 @@ const Home = ({}: Props) => {
                   </Animated.View>
                 )}
                 <Animated.View pointerEvents="box-none" style={[{marginHorizontal: 16, flexDirection: 'row', justifyContent: showMenu && !disableDrawer ? 'space-between' : 'flex-end'}, controlStyle]}>
-                  {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor={topIconColor} label="Open provider drawer" onPress={openDrawer} />}
+                  {showMenu && !disableDrawer && <HeroTopButton icon="menu" iconColor={topIconColor} label="Switch provider" onPress={openProviderWheel} />}
                   <HeroTopButton icon="magnify" iconColor={topIconColor} label={`Search in ${provider.display_name}`} onPress={() => setSearchOpen(true)} />
                 </Animated.View>
                 {(manualRefreshing || pullSpinnerVisible) && (
@@ -535,34 +562,10 @@ const Home = ({}: Props) => {
             )}
           </Drawer>
 
-          {isTV && isDrawerOpen ? (
-            <Modal
-              transparent
-              visible={isDrawerOpen}
-              animationType="fade"
-              statusBarTranslucent
-              onRequestClose={() => setIsDrawerOpen(false)}>
-              <View
-                style={{
-                  flex: 1,
-                  flexDirection: 'row',
-                  backgroundColor: 'rgba(0, 0, 0, 0.72)',
-                }}>
-                <View
-                  style={{
-                    width: 340,
-                    height: '100%',
-                    backgroundColor: colors.surfaceContainerLow,
-                  }}>
-                  <ProviderDrawer onClose={() => setIsDrawerOpen(false)} />
-                </View>
-                <Pressable
-                  style={{flex: 1}}
-                  onPress={() => setIsDrawerOpen(false)}
-                  focusable={false}
-                />
-              </View>
-            </Modal>
+          {wheelOpen ? (
+            <CopperProviderWheel providers={installedProviders} active={provider}
+              onSelect={useWheelProvider} onClose={closeProviderWheel} onManage={manageProviders}
+              onReorder={!isTV ? () => {closeProviderWheel(); openDrawer();} : undefined} />
           ) : null}
         </View>
         {Platform.OS !== 'ios' && <StatusBarScrim visible={statusBarScrimVisible} />}

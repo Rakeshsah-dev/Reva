@@ -23,7 +23,6 @@ import {
   NavigationContainer,
   createNavigationContainerRef,
 } from '@react-navigation/native';
-import {BlurTargetView} from 'expo-blur';
 import {
   createBottomTabNavigator,
   type BottomTabBarProps,
@@ -105,11 +104,6 @@ import {
   syncFromSharedFolder,
 } from './lib/sync/syncService';
 import StreamingTabBar from './components/navigation/StreamingTabBar';
-import {
-  createTabBarOverlayStore,
-  TabBarOverlayOutlet,
-  TabBarOverlayPublisher,
-} from './components/navigation/TabBarOverlayHost';
 import {
   FloatingTabBarInsetContext,
   getGlassTabBarClearance,
@@ -230,6 +224,8 @@ export type RootStackParamList = {
     linkIndex: number;
     episodeList: EpisodeLink[];
     directUrl?: string;
+    /** Entered through Downloads: use only the saved file on this device. */
+    offlineOnly?: boolean;
     localContent?: boolean;
     externalVideo?: {mimeType: string};
     type: string;
@@ -663,7 +659,7 @@ function TabStack() {
     state => state.showTabBarLabels,
   );
   const floatingTabBarInset =
-    !isLargeScreen && glassTabBar
+    Platform.OS !== 'android' && !isLargeScreen && glassTabBar
       ? getGlassTabBarClearance(insets.bottom, showTabBarLabels)
       : 0;
   const screenOptions = useMemo(
@@ -681,18 +677,6 @@ function TabStack() {
     }),
     [isLargeScreen],
   );
-  const useAndroidBlurTarget = Platform.OS === 'android' && !isTV;
-  const useGlassOverlay = !isLargeScreen && glassTabBar;
-  const blurTargetRef = React.useRef<View>(null);
-  const [blurTarget, setBlurTarget] = useState<View | undefined>(undefined);
-  const [overlayStore] = useState(createTabBarOverlayStore);
-
-  useEffect(() => {
-    if (useAndroidBlurTarget && blurTargetRef.current) {
-      setBlurTarget(blurTargetRef.current);
-    }
-  }, [useAndroidBlurTarget]);
-
   const renderScreenLayout = useCallback(
     ({children, route, navigation}: TabScreenLayoutProps) => (
       <TabScreenInsetProvider
@@ -707,13 +691,8 @@ function TabStack() {
   );
 
   const renderTabBar = useCallback(
-    (props: BottomTabBarProps) =>
-      useAndroidBlurTarget && useGlassOverlay ? (
-        <TabBarOverlayPublisher store={overlayStore} tabBarProps={props} />
-      ) : (
-        <StreamingTabBar {...props} />
-      ),
-    [overlayStore, useAndroidBlurTarget, useGlassOverlay],
+    (props: BottomTabBarProps) => <StreamingTabBar {...props} />,
+    [],
   );
 
   const tabs = (
@@ -753,20 +732,7 @@ function TabStack() {
     </Tab.Navigator>
   );
 
-  if (!useAndroidBlurTarget) {
-    return tabs;
-  }
-
-  return (
-    <View style={{flex: 1}}>
-      <BlurTargetView ref={blurTargetRef} style={{flex: 1}}>
-        {tabs}
-      </BlurTargetView>
-      {useGlassOverlay ? (
-        <TabBarOverlayOutlet store={overlayStore} blurTarget={blurTarget} />
-      ) : null}
-    </View>
-  );
+  return tabs;
 }
 
 function ThemedAppShell({

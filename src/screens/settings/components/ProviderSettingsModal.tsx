@@ -233,12 +233,12 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
       accessibilityRole={multiple ? 'checkbox' : 'radio'}
       accessibilityState={multiple ? { checked: selected } : { selected }}
       accessibilityLabel={opt.label}
-      borderRadius={14}
+      borderRadius={5}
       focusScale={1.02}
       style={{
         alignItems: 'center',
         backgroundColor: selected ? colors.secondaryContainer : 'transparent',
-        borderRadius: 14,
+        borderRadius: 5,
         flexDirection: 'row',
         gap: 12,
         minHeight: 48,
@@ -270,7 +270,7 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
 
   const inputStyle = {
     backgroundColor: colors.surfaceContainer,
-    borderRadius: 14,
+    borderRadius: 5,
     color: colors.onSurface,
     fontSize: 15,
     marginHorizontal: 16,
@@ -286,7 +286,7 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
     if (field.type === 'button') {
       return <TVFocusable accessibilityRole="button" accessibilityLabel={field.label}
         disabled={runningAction !== null} nextFocusUp={firstFocusUp}
-        borderRadius={14} style={{padding: 16, minHeight: 48}}
+        borderRadius={5} style={{padding: 16, minHeight: 48}}
         onPress={async () => {
           if (!provider || actionBusy.current) return;
           actionBusy.current = true;
@@ -344,7 +344,7 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
             accessibilityRole="button"
             accessibilityState={{ expanded }}
             accessibilityLabel={`${field.label}, ${summary}`}
-            borderRadius={20}
+            borderRadius={5}
             focusScale={1.02}
             style={{
               alignItems: 'center',
@@ -556,11 +556,11 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
                 onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel="Close settings"
-                borderRadius={20}
+                borderRadius={5}
                 style={{
                   alignItems: 'center',
                   backgroundColor: colors.surfaceContainerHighest,
-                  borderRadius: 20,
+                  borderRadius: 5,
                   height: 40,
                   justifyContent: 'center',
                   width: 40,
@@ -609,7 +609,7 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
                       key={field.key}
                       style={{
                         backgroundColor: colors.surfaceContainerHighest,
-                        borderRadius: 20,
+                        borderRadius: 5,
                         overflow: 'hidden',
                       }}>
                       {renderField(field, fieldIndex)}
@@ -626,12 +626,12 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
                 onPress={handleResetProvider}
                 accessibilityRole="button"
                 accessibilityLabel="Reset provider settings to default"
-                borderRadius={24}
+                borderRadius={5}
                 focusScale={1.08}
                 style={{
                   alignItems: 'center',
                   borderColor: colors.outlineVariant,
-                  borderRadius: 24,
+                  borderRadius: 5,
                   borderWidth: 1,
                   height: 48,
                   justifyContent: 'center',
@@ -649,12 +649,12 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
                 onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel="Cancel"
-                borderRadius={24}
+                borderRadius={5}
                 focusScale={1.03}
                 style={{
                   alignItems: 'center',
                   borderColor: colors.outlineVariant,
-                  borderRadius: 24,
+                  borderRadius: 5,
                   borderWidth: 1,
                   flex: 1,
                   height: 48,
@@ -670,14 +670,14 @@ export const ProviderSettingsModal: React.FC<ProviderSettingsModalProps> = ({
                 onPress={handleSave}
                 accessibilityRole="button"
                 accessibilityLabel="Save"
-                borderRadius={24}
+                borderRadius={5}
                 focusScale={1.03}
                 style={{
                   alignItems: 'center',
                   backgroundColor: actionsDisabled
                     ? colors.surfaceContainerHighest
                     : colors.primary,
-                  borderRadius: 24,
+                  borderRadius: 5,
                   flex: 1,
                   height: 48,
                   justifyContent: 'center',

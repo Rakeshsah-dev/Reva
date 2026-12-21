@@ -13,11 +13,11 @@ export default function RevaScreenHeading({
   const colors = useM3Colors();
 
   return (
-    <View style={{flexShrink: 1, minWidth: 0, gap: 4}}>
+    <View style={{flexShrink: 1, minWidth: 0, gap: 3, borderLeftWidth: 2, borderLeftColor: colors.primary, paddingLeft: 12}}>
       <AppText
         role="labelSmallEmphasized"
         style={{
-          color: colors.onSurfaceVariant,
+          color: colors.primary,
           letterSpacing: 2,
         }}>
         {eyebrow}
@@ -26,7 +26,8 @@ export default function RevaScreenHeading({
         role="headlineLargeEmphasized"
         style={{
           color: colors.onBackground,
-          letterSpacing: -1.2,
+          letterSpacing: -0.8,
+          fontFamily: 'sans-serif-condensed',
         }}>
         {title}
       </AppText>

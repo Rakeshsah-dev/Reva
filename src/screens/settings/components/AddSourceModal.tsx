@@ -128,7 +128,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
         accessibilityState={{selected}}
         accessibilityLabel={`${label} source`}
         onPress={() => setIsPrivate(value)}
-        borderRadius={14}
+        borderRadius={5}
         focusScale={1.05}
         style={{
           height: 44,
@@ -141,7 +141,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
             ? colors.secondaryContainer
             : colors.surfaceContainerHighest,
           borderColor: selected ? colors.secondary : colors.outlineVariant,
-          borderRadius: 14,
+          borderRadius: 5,
           borderWidth: 1,
         }}>
         <MaterialCommunityIcons
@@ -192,7 +192,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
         <View
           style={{
             backgroundColor: colors.surfaceContainerHigh,
-            borderRadius: 28,
+            borderRadius: 5,
             maxWidth: 420,
             overflow: 'hidden',
             padding: 24,
@@ -210,7 +210,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Close add source dialog"
               onPress={handleClose}
-              borderRadius={14}
+              borderRadius={5}
               focusScale={1.1}
               style={{
                 height: 40,
@@ -218,7 +218,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: colors.surfaceContainerHighest,
-                borderRadius: 14,
+                borderRadius: 5,
               }}>
               <MaterialCommunityIcons
                 name="close"
@@ -265,7 +265,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
               marginTop: 16,
               backgroundColor: colors.surfaceContainerHighest,
               borderColor: isInputFocused ? focusBorderColor : colors.outlineVariant,
-              borderRadius: 18,
+              borderRadius: 5,
               borderWidth: isInputFocused ? 2.5 : 1,
               color: colors.onSurface,
             }}
@@ -300,7 +300,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                     borderColor: isTokenFocused
                       ? focusBorderColor
                       : colors.outlineVariant,
-                    borderRadius: 18,
+                    borderRadius: 5,
                     borderWidth: isTokenFocused ? 2.5 : 1,
                     color: colors.onSurface,
                   }}
@@ -320,7 +320,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                   accessibilityRole="button"
                   accessibilityLabel={showToken ? 'Hide token' : 'Show token'}
                   onPress={() => setShowToken(current => !current)}
-                  borderRadius={14}
+                  borderRadius={5}
                   focusScale={1.1}
                   style={{
                     height: 56,
@@ -328,7 +328,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                     alignItems: 'center',
                     justifyContent: 'center',
                     backgroundColor: colors.surfaceContainerHighest,
-                    borderRadius: 14,
+                    borderRadius: 5,
                   }}>
                   <MaterialCommunityIcons
                     name={showToken ? 'eye-off' : 'eye'}
@@ -352,7 +352,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
               accessibilityLabel="Import providers from JSON file"
               disabled={importingFile}
               onPress={onImportFile}
-              borderRadius={16}
+              borderRadius={5}
               focusScale={1.04}
               style={{
                 height: 46,
@@ -363,7 +363,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                 gap: 8,
                 backgroundColor: colors.surfaceContainerHighest,
                 borderColor: colors.outlineVariant,
-                borderRadius: 16,
+                borderRadius: 5,
                 borderWidth: 1,
                 opacity: importingFile ? 0.6 : 1,
               }}>
@@ -381,7 +381,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
             <TVFocusable
               accessibilityRole="button"
               onPress={handleClose}
-              borderRadius={16}
+              borderRadius={5}
               focusScale={1.05}
               style={{
                 height: 48,
@@ -389,7 +389,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: colors.surfaceContainerHighest,
-                borderRadius: 16,
+                borderRadius: 5,
               }}>
               <Text className="font-medium" style={{color: colors.onSurface}}>
                 Cancel
@@ -399,7 +399,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
             <TVFocusable
               accessibilityRole="button"
               onPress={handleConfirm}
-              borderRadius={16}
+              borderRadius={5}
               focusScale={1.05}
               style={{
                 height: 48,
@@ -407,7 +407,7 @@ export const AddSourceModal: React.FC<AddSourceModalProps> = ({
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: colors.primary,
-                borderRadius: 16,
+                borderRadius: 5,
               }}>
               <Text
                 className="font-medium"

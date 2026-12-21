@@ -1,3 +1,4 @@
+import {COPPER_PLAYER} from '../../../theme/copperPlayer';
 import type {PlaybackTimeline} from '../../../lib/player/liveTimeline';
 import React, {Dispatch, SetStateAction} from 'react';
 import {
@@ -16,6 +17,7 @@ interface BottomControlsProps {
   showControls: boolean;
   controlScale?: number;
   seekbarScale?: number;
+  copperCinema?: boolean;
   animations: VideoAnimations;
   panHandlers: GestureResponderHandlers;
   disableTimer: boolean;
@@ -49,6 +51,7 @@ export const BottomControls = ({
   showControls,
   controlScale = 1,
   seekbarScale = 1,
+  copperCinema = false,
   animations: {AnimatedView, ...animations},
   panHandlers,
   disableSeekbar,
@@ -109,7 +112,7 @@ export const BottomControls = ({
         animations.controlsOpacity,
         animations.bottomControl,
       ]}>
-      <SafeAreaView style={styles.seekBarContainer}>
+      <SafeAreaView style={[styles.seekBarContainer, copperCinema && _styles.copperTimeline]}>
         {seekbarControl}
       </SafeAreaView>
     </AnimatedView>
@@ -122,6 +125,7 @@ const _styles = StyleSheet.create({
     flex: 2,
     justifyContent: 'flex-end',
   },
+  copperTimeline: {backgroundColor: COPPER_PLAYER.panel, borderTopWidth: StyleSheet.hairlineWidth, borderColor: COPPER_PLAYER.edge},
   bottomControlGroup: {
     alignSelf: 'stretch',
     alignItems: 'center',

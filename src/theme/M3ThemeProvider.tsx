@@ -10,6 +10,7 @@ import {
   DEFAULT_SEED,
 } from './seeds';
 import {resolveThemeBackground} from './backgrounds';
+import {COPPER, COPPER_INK, copperDark} from './copperCinema';
 import {M3HostThemeContext, M3PaletteContext} from './M3PaletteContext';
 import {ThemeBackdropContext} from './ThemeBackdropContext';
 import useThemeStore from '../lib/zustand/themeStore';
@@ -35,37 +36,42 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
     [backgroundStyle, resolvedScheme],
   );
 
+  const copperSeed = source === 'custom' && primary.toUpperCase() === DEFAULT_SEED;
+  const activeSeed = copperSeed ? COPPER : primary;
+
   const palette = useMemo<MaterialColors>(() => {
     const generatedPalette = getMaterialColors({
       scheme: resolvedScheme,
-      ...(source === 'custom' ? {seedColor: primary} : {}),
+      ...(source === 'custom' ? {seedColor: activeSeed} : {}),
     });
     const minimalSurfaces = createMinimalSurfaceRoles(
       resolvedScheme,
       resolvedBackground.baseColor,
     );
-    if (
-      source === 'custom' &&
-      (resolvedScheme === 'light' || primary.toUpperCase() === DEFAULT_SEED)
-    ) {
+    const surfaces =
+      resolvedScheme === 'dark' && backgroundStyle === 'reva-dark'
+        ? {...minimalSurfaces, ...copperDark}
+        : minimalSurfaces;
+    if (source === 'custom' && (resolvedScheme === 'light' || copperSeed)) {
       return {
         ...generatedPalette,
-        ...createCoherentAccentRoles(primary || DEFAULT_SEED, resolvedScheme),
-        ...minimalSurfaces,
+        ...createCoherentAccentRoles(activeSeed || COPPER, resolvedScheme),
+        ...(copperSeed && resolvedScheme === 'dark' ? {onPrimary: COPPER_INK} : {}),
+        ...surfaces,
       };
     }
     return {
       ...generatedPalette,
-      ...minimalSurfaces,
+      ...surfaces,
     };
-  }, [primary, resolvedBackground.baseColor, resolvedScheme, source]);
+  }, [activeSeed, backgroundStyle, copperSeed, resolvedBackground.baseColor, resolvedScheme, source]);
 
   const hostTheme = useMemo(
     () => ({
       colorScheme: resolvedScheme,
-      ...(source === 'custom' ? {seedColor: primary} : {}),
+      ...(source === 'custom' ? {seedColor: activeSeed} : {}),
     }),
-    [primary, resolvedScheme, source],
+    [activeSeed, resolvedScheme, source],
   );
 
   const gradientColors = resolvedBackground.gradientColors;

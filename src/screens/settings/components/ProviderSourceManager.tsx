@@ -23,6 +23,7 @@ import {
 import {useM3Colors} from '../../../theme/M3PaletteContext';
 import AppDialog from '../../../components/AppDialog';
 import Text from '../../../components/ui/Text';
+import {SettingsSectionHeading} from '../../../components/ui/SettingsSection';
 import {TVFocusable} from '../../../components/tv';
 import {isTV} from '../../../lib/tv/constants';
 import {AddSourceModal} from './AddSourceModal';
@@ -206,12 +207,7 @@ const ProviderSourceManager = ({
 
   return (
     <View className="px-5">
-      <Text
-        role="labelLarge"
-        className="mb-2"
-        style={{color: colors.onSurfaceVariant}}>
-        Provider source
-      </Text>
+      <SettingsSectionHeading title="Provider source" />
       <View className="flex-row items-stretch gap-2">
         {/* Active source selector card */}
         <View className="flex-1" style={{overflow: isTV ? 'visible' : 'hidden'}}>
@@ -219,7 +215,7 @@ const ProviderSourceManager = ({
             accessibilityRole="button"
             accessibilityLabel="Select provider source"
             onPress={() => sources.length ? setShowSourcePicker(true) : setShowAddDialog(true)}
-            borderRadius={20}
+            borderRadius={5}
             focusScale={1.03}
             style={{
               height: 64,
@@ -228,7 +224,7 @@ const ProviderSourceManager = ({
               paddingHorizontal: 16,
               backgroundColor: colors.surfaceContainerHigh,
               borderColor: colors.outlineVariant,
-              borderRadius: 20,
+              borderRadius: 5,
               borderWidth: 1,
             }}>
             <View
@@ -236,7 +232,7 @@ const ProviderSourceManager = ({
               style={{
                 backgroundColor: colors.secondaryContainer,
                 borderColor: colors.outlineVariant,
-                borderRadius: 15,
+                borderRadius: 4,
                 borderWidth: 1,
               }}>
               <MaterialCommunityIcons
@@ -275,19 +271,21 @@ const ProviderSourceManager = ({
           accessibilityRole="button"
           accessibilityLabel="Add provider source"
           onPress={() => setShowAddDialog(true)}
-          borderRadius={20}
+          borderRadius={5}
           focusScale={1.08}
           style={{
             height: 64,
-            width: 64,
+            minWidth: 70,
+            paddingHorizontal: 8,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: colors.surfaceContainerHigh,
-            borderColor: colors.outlineVariant,
-            borderRadius: 20,
+            backgroundColor: primary,
+            borderColor: primary,
+            borderRadius: 5,
             borderWidth: 1,
           }}>
-          <MaterialCommunityIcons name="plus" size={28} color={primary} />
+          <MaterialCommunityIcons name="plus" size={20} color={colors.onPrimary} />
+          <Text role="labelSmallEmphasized" style={{color: colors.onPrimary, letterSpacing: 1}}>ADD</Text>
         </TVFocusable>
       </View>
 

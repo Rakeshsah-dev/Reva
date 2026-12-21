@@ -1,3 +1,4 @@
+import {COPPER_DETAILS_ARTWORK_HEIGHT} from './titleDetailsLayout';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React from 'react';
@@ -14,7 +15,7 @@ const InfoSkeleton = ({onBack}: {onBack: () => void}) => {
   <View style={{backgroundColor: colors.background, flex: 1}}>
     <SkeletonLoader
       show
-      height={340}
+      height={COPPER_DETAILS_ARTWORK_HEIGHT}
       width="100%"
       marginVertical={0}
       style={{borderRadius: 0}}
@@ -23,10 +24,10 @@ const InfoSkeleton = ({onBack}: {onBack: () => void}) => {
       accessibilityLabel="Go back"
       accessibilityRole="button"
       hasTVPreferredFocus={isTV}
-      borderRadius={24}
+      borderRadius={5}
       onPress={onBack}
       style={{
-        borderRadius: 24,
+        borderRadius: 5,
         alignItems: 'center',
         height: 48,
         justifyContent: 'center',
@@ -38,11 +39,16 @@ const InfoSkeleton = ({onBack}: {onBack: () => void}) => {
       <MaterialCommunityIcons name="arrow-left" color={colors.onBackground} size={28} />
     </TVFocusable>
     <View style={{gap: 14, paddingHorizontal: 20, paddingTop: 22}}>
+      <View style={{height: 2, backgroundColor: colors.primary, width: 22}} />
       <SkeletonLoader show height={38} width={190} marginVertical={0} />
-      <View style={{flexDirection: 'row', gap: 8}}>
-        <SkeletonLoader show height={28} width={62} marginVertical={0} />
-        <SkeletonLoader show height={28} width={78} marginVertical={0} />
-        <SkeletonLoader show height={28} width={54} marginVertical={0} />
+      <View style={{flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.outlineVariant}}>
+        {[0, 1, 2, 3].map(index => (
+          <View key={index} style={{flex: 1, borderLeftWidth: 1, borderColor: colors.outlineVariant,
+            paddingVertical: 8, paddingLeft: 8, gap: 5}}>
+            <SkeletonLoader show height={11} width="35%" marginVertical={0} />
+            <SkeletonLoader show height={12} width="70%" marginVertical={0} />
+          </View>
+        ))}
       </View>
       <SkeletonLoader show height={24} width={130} marginVertical={4} />
       <SkeletonLoader show height={18} width="100%" marginVertical={0} />

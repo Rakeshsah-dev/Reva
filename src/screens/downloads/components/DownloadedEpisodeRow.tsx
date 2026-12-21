@@ -34,6 +34,7 @@ export const DownloadedEpisodeRow: React.FC<DownloadedEpisodeRowProps> = ({
       controlRef={controlRef}
       title={item.episodeName || item.title}
       description={formatDownloadBytes(item.totalBytes)}
+      playLabel="Play offline"
       thumbnail={<LocalVideoThumbnail uri={item.filePath} />}
       selecting={selecting}
       selected={selected}

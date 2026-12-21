@@ -208,3 +208,23 @@ describe('ContentOverview action bar Search placement', () => {
     act(() => tree.unmount());
   });
 });
+
+it('shows the Copper details strip using real title facts and labels the save action', () => {
+  const onToggleLibrary = jest.fn();
+  const tree = renderOverview({
+    genres: ['Drama', 'Mystery'],
+    year: '2024',
+    runtime: '96 min',
+    rating: '8/10',
+    onToggleLibrary,
+  });
+  const preview = JSON.stringify(tree.toJSON());
+  for (const value of ['RUNTIME', '96 min', 'YEAR', '2024', 'GENRE', 'Drama · Mystery', 'RATING', '8/10']) {
+    expect(preview).toContain(value);
+  }
+  const save = tree.root.findByProps({accessibilityLabel: 'Save'});
+  expect(save.props.accessibilityRole).toBe('button');
+  act(() => save.props.onPress());
+  expect(onToggleLibrary).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});

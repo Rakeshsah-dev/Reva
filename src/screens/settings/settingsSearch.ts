@@ -9,6 +9,7 @@ type SearchEntry = {
   standalone?: boolean;
   phoneOnly?: boolean;
   androidOnly?: boolean;
+  iosOnly?: boolean;
 };
 
 const ANDROID_ONLY_PLAYER_SETTINGS = new Set([
@@ -57,13 +58,15 @@ const entries: SearchEntry[] = [
       androidOnly: label === 'Launcher icon',
     }),
   ),
-  ...['Tab bar labels', 'Hide downloads tab', 'Hamburger menu', 'Continue watching'].map(
+  ...['Tab bar labels', 'Hide downloads tab', 'Continue watching'].map(
     (label): SearchEntry => ({label, page: 'Appearance', route: 'Appearance'}),
   ),
+  {label: 'Hamburger menu', page: 'Appearance', route: 'Appearance', keywords: 'home source provider button', iosOnly: true},
+  {label: 'Home source button', page: 'Appearance', route: 'Appearance', keywords: 'hamburger menu provider picker dial', androidOnly: true},
   {label: 'Blur effects', page: 'Appearance', route: 'Appearance', keywords: 'glass blur', phoneOnly: true},
-  {label: 'Optical refraction', page: 'Appearance', route: 'Appearance', keywords: 'gpu liquid glass lens', phoneOnly: true, androidOnly: true},
-  {label: 'Bottom bar style', page: 'Appearance', route: 'Appearance', keywords: 'ios glass material navigation style', phoneOnly: true},
-  {label: 'Hide glass bar on subpages', page: 'Appearance', route: 'Appearance', keywords: 'glass bottom bar navigation hide subpages detail pages', phoneOnly: true},
+  {label: 'Bottom bar style', page: 'Appearance', route: 'Appearance', keywords: 'copper track minimal ios glass material navigation style', phoneOnly: true},
+  {label: 'Hide glass bar on subpages', page: 'Appearance', route: 'Appearance', keywords: 'bottom navigation detail pages', phoneOnly: true, iosOnly: true},
+  {label: 'Hide bottom bar on subpages', page: 'Appearance', route: 'Appearance', keywords: 'glass bottom bar navigation hide subpages detail pages', phoneOnly: true, androidOnly: true},
   ...['Preferences', 'Auto update providers', 'Hide NSFW providers', 'Hide NSFW from Continue Watching', 'Provider verification windows', 'Haptic feedback',
     'Hold to preview', 'Hero Add to Library', 'Disable drawer', 'External downloader', 'Skip in-app webview', 'Excluded qualities',
     'TMDB API key', 'Download location', 'Reset download location', 'Connections per download',
@@ -141,7 +144,8 @@ export function searchSettings(
       entry =>
         !(entry.phoneOnly && platform.isTV) &&
         !(entry.standalone && platform.isPlayStore) &&
-        !(entry.androidOnly && platform.isIOS),
+        !(entry.androidOnly && platform.isIOS) &&
+        !(entry.iosOnly && !platform.isIOS),
     )
     .filter(entry => {
 

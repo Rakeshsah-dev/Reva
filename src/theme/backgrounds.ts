@@ -37,10 +37,10 @@ export const THEME_BACKGROUND_PRESETS: BackgroundPreset[] = [
   },
   {
     id: 'reva-dark',
-    label: 'Reva Dark',
+    label: 'Copper Cinema',
     kind: 'color',
-    dark: {base: '#141414'},
-    light: {base: '#F6F6F8'},
+    dark: {base: '#121517'},
+    light: {base: '#FAF5EE'},
   },
   {
     id: 'slate',

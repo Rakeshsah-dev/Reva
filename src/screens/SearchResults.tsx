@@ -10,7 +10,7 @@ import {providerManager} from '../lib/services/ProviderManager';
 import {useVisibleInstalledProviders} from '../lib/hooks/useVisibleProviders';
 import useContentStore from '../lib/zustand/contentStore';
 import AppText from '../components/ui/Text';
-import Surface from '../components/ui/Surface';
+import CinemaHeading from './components/CinemaHeading';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import IconButton from '../components/ui/IconButton';
 import Button from '../components/ui/Button';
@@ -260,16 +260,10 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
               onPress={() => navigation.goBack()}
             />
           )}
-          <AppText
-            role="headlineMediumEmphasized"
-            className="flex-1 text-m3-on-background"
-            numberOfLines={1}>
-            <AppText
-              role="headlineMediumEmphasized"
-              style={{color: colors.primary}}>
-              "{route?.params?.filter}"
-            </AppText>
-          </AppText>
+          <View style={{flex: 1, minWidth: 0}}>
+            <CinemaHeading index="02" eyebrow="Search results"
+              title={`“${route.params.filter}”`} />
+          </View>
           {!isAllLoaded && (
             <View className="flex justify-center items-center h-12">
               <LoadingIndicator size={28} />
@@ -277,14 +271,12 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
           )}
         </View>
 
-        {!isTV && (
-          <Surface level="low" style={{marginHorizontal: 20, marginTop: 14, padding: 16}}>
-            <AppText role="labelSmallEmphasized" style={{color: colors.onSurfaceVariant, letterSpacing: 1.8}}>DISCOVER</AppText>
-            <AppText role="bodyLargeEmphasized" style={{color: colors.onSurface, marginTop: 5}}>
-              {isAllLoaded ? 'Search complete' : 'Searching your providers…'}
-            </AppText>
-          </Surface>
-        )}
+        <View style={styles.statusRow}>
+          <AppText role="labelSmallEmphasized" style={{color: colors.primary, letterSpacing: 1.4}}>SOURCE INDEX</AppText>
+          <AppText role="labelMedium" style={{color: colors.onSurfaceVariant}}>
+            {isAllLoaded ? `${searchData.length} with matches` : 'Searching your providers…'}
+          </AppText>
+        </View>
         {isTV && (
           <View style={styles.tvEditRow}>
             <View style={{flex: 1}}>
@@ -325,7 +317,7 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
               accessibilityHint="Providers with no results or search errors"
               accessibilityState={{expanded: showEmptyResults}}
               onPress={() => setShowEmptyResults(previous => !previous)}
-              style={{minHeight: 48, padding: 14, marginVertical: 12, borderRadius: 16,
+              style={{minHeight: 48, padding: 14, marginVertical: 12, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.outlineVariant,
                 backgroundColor: colors.surfaceContainer, flexDirection: 'row', alignItems: 'center', gap: 12}}>
               <AppText role="labelLarge" style={{flex: 1, color: colors.primary}}>
                 {showEmptyResults ? 'Hide empty results' : 'Show empty results'} ({emptyCount})
@@ -370,6 +362,7 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
 export default SearchResults;
 
 const styles = StyleSheet.create({
+  statusRow: {paddingHorizontal: 20, paddingTop: 16, paddingBottom: 5, flexDirection: 'row', gap: 12, justifyContent: 'space-between', flexWrap: 'wrap'},
   tvBackButton: {
     width: 64,
     height: 64,

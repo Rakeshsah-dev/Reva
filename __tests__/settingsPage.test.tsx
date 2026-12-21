@@ -28,10 +28,10 @@ jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'Icon');
 
 it.each([
   'Bottom bar style',
-  'Hide glass bar on subpages',
+  'Hide bottom bar on subpages',
   'Tab bar labels',
   'Hide downloads tab',
-  'Hamburger menu',
+  'Home source button',
   'Continue watching',
 ])('routes the %s search result to Appearance', label => {
   expect(searchSettings(label, {isTV: false, isPlayStore: false})).toContainEqual(
@@ -39,7 +39,19 @@ it.each([
   );
 });
 
-it.each(['Bottom bar style', 'Hide glass bar on subpages'])(
+it('finds the Home source setting by its previous Android name', () => {
+  expect(searchSettings('Hamburger menu', {isTV: false, isPlayStore: false}))
+    .toContainEqual(expect.objectContaining({label: 'Home source button'}));
+});
+
+it('finds the Copper bar option by its previous Android wording while retaining the iOS setting', () => {
+  expect(searchSettings('Hide glass bar on subpages', {isTV: false, isPlayStore: false}))
+    .toContainEqual(expect.objectContaining({label: 'Hide bottom bar on subpages'}));
+  expect(searchSettings('Hide glass bar on subpages', {isTV: false, isPlayStore: false, isIOS: true}))
+    .toContainEqual(expect.objectContaining({label: 'Hide glass bar on subpages'}));
+});
+
+it.each(['Bottom bar style', 'Hide bottom bar on subpages'])(
   'keeps %s out of TV search results',
   label => {
     expect(searchSettings(label, {isTV: true, isPlayStore: false})).toEqual([]);

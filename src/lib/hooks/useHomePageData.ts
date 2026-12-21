@@ -98,7 +98,6 @@ export const useHomePageData = ({
 };
 
 export const HERO_COUNT = 4;
-const HERO_ROTATE_MS = 8000;
 // Extra wait after interactions settle before the other heroes load.
 const HERO_PREFETCH_DELAY_MS = 1000;
 // Prefetched hero details stay fresh this long, so rotating back does not refetch.
@@ -277,12 +276,6 @@ const prefetchHeroMetadata = async (
 };
 
 /**
- * Rotates the hero through `posts`. The first hero's details load right after
- * the catalog; once that request is done and the app is idle, the others load
- * one at a time in the background. Only heroes whose details have loaded join
- * the rotation, so a slide never shows up half empty.
- */
-/**
  * True when an image would look poor stretched across the hero: portrait or
  * square posters and small images.
  */
@@ -346,6 +339,7 @@ export const prefetchArtworkShape = (uri: string | undefined) => {
   );
 };
 
+/** Keeps the featured position under user control; enriches artwork when idle. */
 export const useHeroRotation = (
   posts: Post[],
   providerValue: string,
@@ -355,7 +349,7 @@ export const useHeroRotation = (
   const linksKey = posts.map(post => post.link).join('\n');
   const firstLink = posts[0]?.link || '';
   const [index, setIndex] = useState(0);
-  const [readyLinks, setReadyLinks] = useState<string[]>([]);
+  const readyLinks = posts.map(post => post.link);
 
   const firstQuery = useHeroMetadata(firstLink, providerValue);
   const firstDone =
@@ -365,7 +359,6 @@ export const useHeroRotation = (
 
   useEffect(() => {
     setIndex(0);
-    setReadyLinks(firstLink ? [firstLink] : []);
   }, [linksKey, firstLink, providerValue]);
 
   useEffect(() => {
@@ -375,47 +368,26 @@ export const useHeroRotation = (
     const cancelJobs = posts.slice(1).map(post =>
       scheduleWhenIdle(async signal => {
         if (signal.aborted) return;
-        const ready = await prefetchHeroMetadata(
+        await prefetchHeroMetadata(
           queryClient,
           post.link,
           providerValue,
           signal,
         );
-        if (!signal.aborted && ready)
-          setReadyLinks(current =>
-            current.includes(post.link) ? current : [...current, post.link],
-          );
       }, HERO_PREFETCH_DELAY_MS),
     );
     return () => cancelJobs.forEach(cancel => cancel());
   }, [firstDone, linksKey, providerValue, queryClient, paused]);
 
-  // Moves to the next (1) or previous (-1) hero that has loaded.
-  const step = useCallback(
-    (direction: 1 | -1) => {
-      setIndex(current => {
-        for (let offset = 1; offset <= posts.length; offset++) {
-          const next =
-            (current + direction * offset + posts.length * offset) %
-            posts.length;
-          if (readyLinks.includes(posts[next].link)) {
-            return next;
-          }
-        }
-        return current;
-      });
-    },
-    [posts, readyLinks],
-  );
-
-  // The timer restarts on every change, so a swipe gets the full interval.
-  useEffect(() => {
-    if (paused || readyLinks.length < 2) {
-      return;
-    }
-    const timer = setTimeout(() => step(1), HERO_ROTATE_MS);
-    return () => clearTimeout(timer);
-  }, [paused, readyLinks.length, step, index]);
+  // Manual movement remains available even if a provider is slow to enrich
+  // the next poster. The existing artwork is safe to show while it fetches.
+  const step = useCallback((direction: 1 | -1) => {
+    if (posts.length < 2) return;
+    setIndex(current => (current + direction + posts.length) % posts.length);
+  }, [posts.length]);
+  const jump = useCallback((next: number) => {
+    if (next >= 0 && next < posts.length) setIndex(next);
+  }, [posts.length]);
 
   const activeIndex = index < posts.length ? index : 0;
   return {
@@ -423,5 +395,6 @@ export const useHeroRotation = (
     activeIndex,
     readyLinks,
     step,
+    jump,
   };
 };

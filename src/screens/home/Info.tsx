@@ -1,3 +1,4 @@
+import {COPPER_DETAILS_ARTWORK_HEIGHT} from './components/titleDetailsLayout';
 import Animated, {useAnimatedStyle, useSharedValue} from 'react-native-reanimated';
 import SoftTopBlur from '../../components/ui/SoftTopBlur';
 import {useSafeAreaInsets as useInfoInsets} from 'react-native-safe-area-context';
@@ -165,11 +166,11 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
     meta?.poster ||
     route.params.poster ||
     info?.image ||
-    'https://placehold.jp/24/363636/ffffff/500x750.png?text=Vega';
+    'https://placehold.jp/24/363636/ffffff/500x750.png?text=Reva';
   const backgroundImage =
     meta?.background ||
     info?.image ||
-    'https://placehold.jp/24/363636/ffffff/900x1200.png?text=Vega';
+    'https://placehold.jp/24/363636/ffffff/900x1200.png?text=Reva';
   // Posters and small images are blurred behind the page, with the sharp
   // poster shown in the header instead of stretched across it.
   const {ready: backdropReady, posterLike: backdropPosterLike, aspectRatio: backdropAspectRatio} =
@@ -427,7 +428,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
           <View
             pointerEvents="none"
             style={{
-              height: 340,
+              height: COPPER_DETAILS_ARTWORK_HEIGHT,
               left: 0,
               position: 'absolute',
               right: 0,
@@ -440,7 +441,7 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                 resizeMethod="resize"
                 blurRadius={backdropPosterLike ? 18 : 0}
                 style={{
-                  height: 340,
+                  height: COPPER_DETAILS_ARTWORK_HEIGHT,
                   opacity: backdropPosterLike ? 0.75 : 1,
                   width: '100%',
                 }}
@@ -503,6 +504,11 @@ export default function Info({route, navigation}: Props): React.JSX.Element {
                     paddingHorizontal: 18,
                     paddingTop: 24,
                   }}>
+                  <View style={{borderTopWidth: 1, borderTopColor: detailColors.outlineVariant, marginBottom: 14, paddingTop: 10}}>
+                    <AppText role="labelMediumEmphasized" style={{color: detailColors.primary, letterSpacing: 1.8}}>
+                      {info?.type === 'movie' ? 'PLAY OPTIONS' : 'EPISODES'}
+                    </AppText>
+                  </View>
                   {isLoading && !info ? (
                     <View style={{gap: 12}}>
                       <SkeletonLoader show height={28} width={120} />

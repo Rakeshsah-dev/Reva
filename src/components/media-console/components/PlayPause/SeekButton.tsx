@@ -1,3 +1,4 @@
+import {COPPER_PLAYER} from '../../../../theme/copperPlayer';
 import React, {
   useCallback,
   useEffect,
@@ -70,6 +71,7 @@ interface SeekButtonProps {
    * while a gesture seek is being accumulated.
    */
   visible?: boolean;
+  copperCinema?: boolean;
 }
 
 export const SeekButton = ({
@@ -81,6 +83,7 @@ export const SeekButton = ({
   size = 54,
   skipTime = 0,
   visible = true,
+  copperCinema = false,
 }: SeekButtonProps) => {
   const isForward = direction === 'forward';
   const prevSkipRef = useRef(0);
@@ -278,7 +281,7 @@ export const SeekButton = ({
   );
 
   const isActive = displaySkip > 0;
-  const color = isActive ? '#FFFFFF' : 'rgba(255,255,255,0.92)';
+  const color = copperCinema ? (isActive ? COPPER_PLAYER.copper : COPPER_PLAYER.ivory) : isActive ? '#FFFFFF' : 'rgba(255,255,255,0.92)';
 
   const labelTextStyle = useMemo(
     () => ({
@@ -303,7 +306,10 @@ export const SeekButton = ({
       <Control
         disabled={disabled}
         callback={handlePress}
-        style={styles.control}
+        style={copperCinema && !disabled ? [styles.control, {
+          borderRadius: 7, borderWidth: 1, borderColor: COPPER_PLAYER.edge,
+          backgroundColor: COPPER_PLAYER.panel,
+        }] : styles.control}
         accessibilityRole="button"
         accessibilityLabel={`${
           isForward ? 'Forward' : 'Rewind'
@@ -334,6 +340,7 @@ interface SeekControlsProps {
   skipFeedbackLeft?: number;
   skipFeedbackRight?: number;
   size?: number;
+  copperCinema?: boolean;
 }
 
 /**
@@ -350,6 +357,7 @@ export const SeekControls = ({
   skipFeedbackLeft = 0,
   skipFeedbackRight = 0,
   size = 54,
+  copperCinema = false,
 }: SeekControlsProps) => (
   // While the controls are hidden the layer must not swallow taps, otherwise
   // the gesture surface underneath never sees the double tap.
@@ -359,6 +367,7 @@ export const SeekControls = ({
     <SeekButton
       direction="backward"
       seekSeconds={seekSeconds}
+      copperCinema={copperCinema}
       size={size}
       disabled={!showControls}
       visible={showControls || skipFeedbackLeft > 0}
@@ -370,6 +379,7 @@ export const SeekControls = ({
     <SeekButton
       direction="forward"
       seekSeconds={seekSeconds}
+      copperCinema={copperCinema}
       size={size}
       disabled={!showControls}
       visible={showControls || skipFeedbackRight > 0}

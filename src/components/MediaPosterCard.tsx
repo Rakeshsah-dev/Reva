@@ -63,6 +63,7 @@ interface MediaPosterCardProps {
   badge?: number | string;
   aspectRatio?: number | string;
   borderRadius?: number;
+  cinemaAccent?: string;
   tag?: string;
   cornerTag?: string;
   selected?: boolean;
@@ -102,7 +103,6 @@ const MobilePosterTouchable = React.forwardRef<
     {typeof children === 'function' ? children(IDLE_PRESSABLE_STATE) : children}
   </TouchableOpacity>
 ));
-const PosterTouchable = isTV ? Pressable : MobilePosterTouchable;
 
 const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
   (
@@ -114,6 +114,7 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
       badge,
       aspectRatio,
       borderRadius,
+      cinemaAccent,
       tag,
       cornerTag,
       selected = false,
@@ -152,7 +153,8 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
     const activeBorderRadius =
       typeof borderRadius === 'number' && borderRadius >= 0 ? borderRadius : 22;
     const activeTag = cornerTag || tag;
-    const focusBorderColor = useTVFocusBorderColor();
+    const focusBorderColor = useTVFocusBorderColor(cinemaAccent);
+    const PosterTouchable = isTV || cinemaAccent ? Pressable : MobilePosterTouchable;
 
     React.useEffect(() => {
       if (!isNavFocused && isFocused) {
@@ -255,8 +257,8 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
               zIndex: activeFocused ? 999 : 1,
             };
           }}>
-          {({focused}: any) => {
-            const activeFocused = isTV ? isFocused : focused || isFocused;
+          {({focused, pressed}: any) => {
+            const activeFocused = isTV ? isFocused : Boolean(focused || isFocused || (cinemaAccent && pressed));
             return (
               <>
                 <View
@@ -392,6 +394,11 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                       </AppText>
                     </View>
                   )}
+                  {activeFocused && cinemaAccent ? (
+                    <View pointerEvents="none" style={{position: 'absolute', right: 7, bottom: 8, padding: 5, backgroundColor: cinemaAccent, borderRadius: 4}}>
+                      <MaterialCommunityIcons name="play" size={18} color="#101010" />
+                    </View>
+                  ) : null}
                   {activeFocused ? (
                     // Drawn over the poster, so focus does not resize the card.
                     <View

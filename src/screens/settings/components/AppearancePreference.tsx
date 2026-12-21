@@ -498,34 +498,26 @@ const BlurSettings = () => {
   const setBlurEnabled = useThemeStore(state => state.setBlurEnabled);
   const setBlurStrength = useThemeStore(state => state.setBlurStrength);
   const [draft, setDraft] = useState(blurStrength);
-  const opticalRefraction = useThemeStore(state => state.opticalRefraction);
-  const setOpticalRefraction = useThemeStore(state => state.setOpticalRefraction);
   const lightMode = isLightHex(colors.background);
-  // Blur only applies to the glass tab bar; the Material bar has nothing behind it to blur.
+  // Android's matte Copper bar doesn't use blur. Mobile still supports the edge drawer.
   const glassTabBar = useNavigationPreferencesStore(state => state.glassTabBar);
-  if (!glassTabBar) return null;
+  const isiOS = Platform.OS === 'ios';
+  if (isTV || (isiOS && !glassTabBar)) return null;
   return (
     <>
       <SettingsSwitchRow
         title="Blur effects"
         description={
-          lightMode
-            ? 'Blurs the glass tab bar and provider drawer in light mode. May reduce performance on slower devices.'
-            : 'Blurs the glass tab bar and provider drawer. May reduce performance on slower devices.'
+          !isiOS
+            ? 'Blurs the swipe-out provider drawer. The Copper bottom bar stays matte.'
+            : lightMode
+              ? 'Blurs the glass tab bar and provider drawer in light mode. May reduce performance on slower devices.'
+              : 'Blurs the glass tab bar and provider drawer. May reduce performance on slower devices.'
         }
         value={blurEnabled}
         onValueChange={setBlurEnabled}
         divider={blurEnabled}
       />
-      {blurEnabled && Platform.OS === 'android' && Number(Platform.Version) >= 33 && !isTV && (
-        <SettingsSwitchRow
-          title="Optical refraction"
-          description="Experimental GPU lens for the glass navigation bar. Turn off if rendering is unstable."
-          value={opticalRefraction}
-          onValueChange={setOpticalRefraction}
-          divider
-        />
-      )}
       {blurEnabled ? (
         <SettingsSliderRow
           title="Transparency vs blur"

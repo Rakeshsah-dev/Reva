@@ -10,6 +10,7 @@ import {
   Platform,
   Dimensions,
   FlatList,
+  StyleSheet,
   findNodeHandle,
   View,
 } from 'react-native';
@@ -27,6 +28,7 @@ import {
   DownloadedMediaGroup,
   groupCompletedDownloads,
 } from '../../lib/downloadLibrary';
+import {formatDownloadBytes} from '../../lib/downloadFormatting';
 import {useDownloadsMaintenance} from '../../lib/hooks/useDownloadsMaintenance';
 import {deleteLocalEpisodes} from '../../lib/localContent/delete';
 import {localLibraryItem, localContentId} from '../../lib/localContent/library';
@@ -63,6 +65,10 @@ const Downloads = () => {
   const completed = useDownloadsStore(useShallow(selectCompletedDownloads));
   const currentDownloads = useDownloadsStore(useShallow(selectCurrentDownloads));
   const groups = useMemo(() => groupCompletedDownloads(completed), [completed]);
+  const savedBytes = useMemo(() => completed.reduce((total, item) => {
+    const bytes = item.downloadedBytes || item.totalBytes;
+    return total + (Number.isFinite(bytes) && bytes > 0 ? bytes : 0);
+  }, 0), [completed]);
   const localTitles = useLocalContentStore(state => state.titles);
   // Imported local content, as listed in Library. It opens the same Info page.
   const localItems = useMemo(
@@ -393,13 +399,13 @@ const Downloads = () => {
                       triggerHaptic(HapticFeedbackTypes.effectClick);
                       setIsSelectionModeActive(true);
                     }}
-                    borderRadius={18}
+                    borderRadius={6}
                     focusScale={1.08}
                     focusBorderColor={focusBorderColor}
                     style={{
                       alignItems: 'center',
                       backgroundColor: colors.surfaceContainerHigh,
-                      borderRadius: 22,
+                      borderRadius: 6,
                       borderWidth: 1,
                       borderColor: colors.outlineVariant,
                       flexDirection: 'row',
@@ -421,6 +427,23 @@ const Downloads = () => {
                   </TVFocusable>
                 ) : null}
               </View>
+              <View style={{
+                marginBottom: 18, paddingHorizontal: 14, paddingVertical: 12,
+                backgroundColor: colors.surfaceContainerLow,
+                borderTopWidth: 2, borderTopColor: colors.primary,
+                borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.outlineVariant,
+                flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+              }}>
+                <View style={{flexShrink: 1}}>
+                  <AppText role="labelSmallEmphasized" style={{color: colors.primary, letterSpacing: 1.6}}>SAVED TO THIS DEVICE</AppText>
+                  <AppText role="titleMediumEmphasized" style={{color: colors.onSurface}}>
+                    {completed.length} {completed.length === 1 ? 'file' : 'files'}
+                  </AppText>
+                </View>
+                <AppText role="headlineSmallEmphasized" style={{color: colors.onSurface, fontVariant: ['tabular-nums']}}>
+                  {formatDownloadBytes(savedBytes)}
+                </AppText>
+              </View>
               <CurrentDownloadsSection
                 primary={colors.primary}
                 firstActionRef={currentDownloadActionRef}
@@ -432,7 +455,7 @@ const Downloads = () => {
                   role="titleLargeEmphasized"
                   className="mb-4 text-m3-on-background"
                   style={{paddingLeft: isTV ? 12 : 6}}>
-                  Downloaded
+                  On device
                 </AppText>
               ) : null}
             </View>
@@ -450,6 +473,7 @@ const Downloads = () => {
               title={item.title}
               poster={item.poster}
               width={cardWidth}
+              borderRadius={7}
               selected={selectedGroupIds.has(item.id)}
               selectionMode={isSelectionMode}
               subtitle={`${item.items.length} ${

@@ -1,5 +1,6 @@
 import {useMemo} from 'react';
 import {vars} from 'nativewind';
+import {COPPER_PLAYER} from './copperPlayer';
 import {getMaterialColors} from '../platform/materialColors';
 import useThemeStore, {type AccentSource} from '../lib/zustand/themeStore';
 import {M3_COLOR_ROLES, roleToCssVar, type MaterialColors} from './colors';
@@ -19,14 +20,16 @@ export {ensureDarkSurfaceAccent};
 export const buildPlayerDarkTheme = ({
   source,
   seed,
+  copperCinema = false,
 }: {
   source: AccentSource;
   seed?: string;
+  copperCinema?: boolean;
 }): {palette: MaterialColors; hostTheme: M3HostTheme} => {
   const resolvedSeed = normalizeHex(seed) || DEFAULT_SEED;
   const generatedPalette = getMaterialColors({
     scheme: 'dark',
-    ...(source === 'custom' ? {seedColor: resolvedSeed} : {}),
+    ...(copperCinema ? {seedColor: COPPER_PLAYER.copper} : source === 'custom' ? {seedColor: resolvedSeed} : {}),
   });
   const minimalSurfaces = createMinimalSurfaceRoles('dark', '#000000');
   const basePalette: MaterialColors =
@@ -40,27 +43,36 @@ export const buildPlayerDarkTheme = ({
           ...generatedPalette,
           ...minimalSurfaces,
         };
-  const safePrimary = ensureDarkSurfaceAccent(basePalette.primary);
+  const safePrimary = copperCinema ? COPPER_PLAYER.copper : ensureDarkSurfaceAccent(basePalette.primary);
   const palette: MaterialColors = {
     ...basePalette,
+    ...(copperCinema ? {
+      ...createCoherentAccentRoles(COPPER_PLAYER.copper, 'dark'),
+      surface: COPPER_PLAYER.ink,
+      surfaceContainer: COPPER_PLAYER.ink,
+      onSurface: COPPER_PLAYER.ivory,
+      surfaceContainerHigh: '#242122',
+      surfaceContainerHighest: '#332B27',
+      outline: COPPER_PLAYER.edge,
+    } : {}),
     primary: safePrimary,
     onPrimary: readableOnColor(safePrimary),
     surfaceTint: safePrimary,
   };
   const hostTheme: M3HostTheme = {
     colorScheme: 'dark',
-    ...(source === 'custom' ? {seedColor: resolvedSeed} : {}),
+    ...(copperCinema ? {seedColor: COPPER_PLAYER.copper} : source === 'custom' ? {seedColor: resolvedSeed} : {}),
   };
   return {palette, hostTheme};
 };
 
-export const usePlayerDarkTheme = () => {
+export const usePlayerDarkTheme = (copperCinema = false) => {
   const source = useThemeStore(state => state.source);
   const primary = useThemeStore(state => state.primary);
 
   const {palette, hostTheme} = useMemo(
-    () => buildPlayerDarkTheme({source, seed: primary}),
-    [source, primary],
+    () => buildPlayerDarkTheme({source, seed: primary, copperCinema}),
+    [source, primary, copperCinema],
   );
 
   const varsStyle = useMemo(() => {

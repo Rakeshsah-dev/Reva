@@ -1,5 +1,5 @@
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {View, Text, BackHandler, findNodeHandle} from 'react-native';
+import {View, Text, BackHandler, findNodeHandle, Platform} from 'react-native';
 // The gesture handler ScrollView lets a held row take over from scrolling.
 import {ScrollView} from 'react-native-gesture-handler';
 import React, {useEffect} from 'react';
@@ -83,7 +83,7 @@ const ProviderDrawer = ({
   }, [handleClose, isOpen]);
 
   const drawerBlur =
-    glassTabBar && blurSetting && blurStrength > 0 && !isTV;
+    !isTV && blurSetting && blurStrength > 0 && (Platform.OS !== 'ios' || glassTabBar);
   return (
     <TVFocusGuide
       trapFocusLeft={true}

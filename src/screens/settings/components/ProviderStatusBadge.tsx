@@ -25,7 +25,7 @@ export const ProviderStatusBadge = ({
           alignItems: 'center',
           paddingHorizontal: 12,
           backgroundColor: colors.secondaryContainer,
-          borderRadius: 16,
+          borderRadius: 5,
         }}>
         <ActivityIndicator size={14} color={colors.onSecondaryContainer} />
         <Text
@@ -65,7 +65,7 @@ export const ProviderStatusBadge = ({
         alignItems: 'center',
         paddingHorizontal: 12,
         backgroundColor: containerColor,
-        borderRadius: 16,
+        borderRadius: 5,
       }}>
       <MaterialCommunityIcons
         name={icon}
@@ -104,7 +104,7 @@ export const MetadataChip = ({
         paddingHorizontal: 10,
         paddingVertical: 6,
         backgroundColor: colors.surfaceContainerHighest,
-        borderRadius: 10,
+        borderRadius: 5,
       }}>
       <MaterialCommunityIcons
         name={icon}
@@ -145,7 +145,7 @@ export const DeprecatedProviderChip = ({
       accessibilityRole="button"
       accessibilityLabel="Provider removed by its author. Tap for details."
       onPress={onPress}
-      borderRadius={12}
+      borderRadius={5}
       focusScale={1.02}
       style={{
         marginHorizontal: 16,
@@ -155,7 +155,7 @@ export const DeprecatedProviderChip = ({
         paddingHorizontal: 12,
         paddingVertical: 8,
         backgroundColor: colors.errorContainer,
-        borderRadius: 12,
+        borderRadius: 5,
       }}>
       <MaterialCommunityIcons
         name="information"

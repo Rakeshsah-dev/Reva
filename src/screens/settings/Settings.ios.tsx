@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   Keyboard,
@@ -126,11 +127,9 @@ const Settings = ({navigation}: Props) => {
           flexGrow: 1,
         }}>
         <View style={{paddingHorizontal: 16, paddingTop: 4}}>
-          <AppText
-            role="headlineLargeEmphasized"
-            style={{color: colors.onBackground, marginBottom: 14}}>
-            Settings
-          </AppText>
+          <View style={{marginBottom: 22}}>
+            <CopperSettingsHeading index="05" label="CONTROL ROOM" title="Settings" description="Set up your Reva experience" />
+          </View>
 
           <View style={{marginBottom: 18}}>
             <SearchField

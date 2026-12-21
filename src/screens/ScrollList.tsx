@@ -10,7 +10,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {useBrowsingProvider} from '../lib/hooks/useVisibleProviders';
 import { settingsStorage } from '../lib/storage';
 import { FlashList } from '@shopify/flash-list';
-import { BlurView } from 'expo-blur';
+import CinemaHeading from './components/CinemaHeading';
 import SkeletonLoader from '../components/Skeleton';
 import { providerManager } from '../lib/services/ProviderManager';
 import IconButton from '../components/ui/IconButton';
@@ -40,6 +40,7 @@ const GRID_POSTER_ASPECT_RATIO = GRID_POSTER_HEIGHT / GRID_POSTER_WIDTH;
 
 const ScrollListCard = memo(({
   item,
+  index,
   viewType,
   gridPosterWidth,
   dominantRatio,
@@ -48,6 +49,7 @@ const ScrollListCard = memo(({
   onTVFocus,
 }: {
   item: Post;
+  index: number;
   viewType: number;
   gridPosterWidth: number;
   dominantRatio: number;
@@ -96,7 +98,7 @@ const ScrollListCard = memo(({
   const activeBorderRadius =
     typeof item.borderRadius === 'number' && item.borderRadius >= 0
       ? item.borderRadius
-      : 10;
+      : 6;
   const rawTag =
     item.cornerTag ??
     item.tag ??
@@ -123,6 +125,8 @@ const ScrollListCard = memo(({
         forgetFocus();
       }}
       onPress={handlePress}
+      accessibilityRole="button"
+      accessibilityLabel={item.title}
       style={{
         zIndex: isFocused ? 999 : 1,
         transform: [{scale: isFocused ? 1.05 : 1}],
@@ -132,6 +136,11 @@ const ScrollListCard = memo(({
           ? 'flex flex-col m-3 items-center'
           : 'flex-row m-3 items-center'
       }>
+      {viewType !== 1 && (
+        <AppText role="labelMediumEmphasized" style={{color: colors.primary, minWidth: 32, fontVariant: ['tabular-nums']}}>
+          {String(index + 1).padStart(2, '0')}
+        </AppText>
+      )}
       <View
         style={{
           position: 'relative',
@@ -148,7 +157,7 @@ const ScrollListCard = memo(({
           source={{
             uri:
               item.image ||
-              'https://placehold.jp/24/363636/ffffff/100x150.png?text=Vega',
+              'https://placehold.jp/24/363636/ffffff/100x150.png?text=Reva',
           }}
           resizeMode="cover"
           resizeMethod="resize"
@@ -173,14 +182,7 @@ const ScrollListCard = memo(({
               shadowOpacity: 0.35,
               shadowRadius: 4,
             }}>
-            <BlurView
-              intensity={45}
-              tint="systemMaterialDark"
-              style={{
-                backgroundColor: 'rgba(0, 0, 0, 0.20)',
-                paddingHorizontal: 6,
-                paddingVertical: 2,
-              }}>
+            <View style={{paddingHorizontal: 6, paddingVertical: 2}}>
               <AppText
                 role="labelSmallEmphasized"
                 style={{
@@ -194,7 +196,7 @@ const ScrollListCard = memo(({
                 }}>
                 {activeTag.toUpperCase()}
               </AppText>
-            </BlurView>
+            </View>
           </View>
         ) : null}
       </View>
@@ -389,12 +391,10 @@ const ScrollList = ({ route }: Props): React.ReactElement => {
             label="Back"
             onPress={() => navigation.goBack()}
           />
-          <AppText
-            role="headlineLargeEmphasized"
-            numberOfLines={1}
-            className="flex-1 text-m3-on-background">
-            {route.params.title}
-          </AppText>
+          <View style={{flex: 1, minWidth: 0}}>
+            <CinemaHeading index="01" eyebrow={route.params.isSearch ? 'Source results' : 'Browse the catalogue'}
+              title={route.params.title || 'Browse'} />
+          </View>
         </View>
         <IconButton
           icon={viewType === 1 ? 'view-grid-outline' : 'view-list-outline'}
@@ -413,13 +413,24 @@ const ScrollList = ({ route }: Props): React.ReactElement => {
               {posts.length > 0 && isLoading
                 ? renderLoadingMoreSkeletons()
                 : null}
-              <View className="h-32" />
+              <View style={{height: 24}} />
             </View>
           }
+          ListEmptyComponent={!isLoading ? (
+            <View style={{paddingHorizontal: 22, paddingVertical: 42, alignItems: 'center'}}>
+              <View style={{width: 40, height: 2, backgroundColor: colors.primary, marginBottom: 14}} />
+              <AppText role="titleLargeEmphasized" style={{color: colors.onSurface, textAlign: 'center'}}>
+                No Content Found
+              </AppText>
+              <AppText role="bodyMedium" style={{color: colors.onSurfaceVariant, textAlign: 'center', marginTop: 8}}>
+                There are no titles in this list yet.
+              </AppText>
+            </View>
+          ) : null}
           data={listData}
           numColumns={numColumns}
           key={`view-type-${viewType}-${numColumns}-${Math.round(dominantRatio * 100)}`}
-          contentContainerStyle={{ paddingBottom: 80 + floatingTabBarInset }}
+          contentContainerStyle={{ paddingBottom: 22 + floatingTabBarInset }}
           keyExtractor={(item, i) =>
             'isSkeleton' in item ? item.id : `${item.title}-${i}`
           }
@@ -431,6 +442,7 @@ const ScrollList = ({ route }: Props): React.ReactElement => {
             return (
               <ScrollListCard
                 item={item}
+                index={index}
                 viewType={viewType}
                 gridPosterWidth={gridPosterWidth}
                 dominantRatio={dominantRatio}
@@ -449,15 +461,7 @@ const ScrollList = ({ route }: Props): React.ReactElement => {
           onEndReached={onEndReached}
           onEndReachedThreshold={0.5}
         />
-        {!isLoading && posts.length === 0 ? (
-          <View className="w-full h-full flex items-center justify-center">
-            <AppText
-              role="titleLargeEmphasized"
-              className="text-center text-m3-on-surface-variant">
-              No Content Found
-            </AppText>
-          </View>
-        ) : null}
+
       </View>
     </ScreenSafeArea>
   );

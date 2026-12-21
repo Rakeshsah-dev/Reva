@@ -91,6 +91,9 @@ export interface VideoPlayerProps extends ReactVideoProps {
   onHeaderLayout?: (event: LayoutChangeEvent) => void;
   controlScale?: number;
   controlAppearance?: PlayerControlStyle;
+  copperCinema?: boolean;
+  /** TV owns its controls outside this view, but still shows video status. */
+  copperStatusVisible?: boolean;
   ambientVideoSize?: {width: number; height: number} | null;
   ambientDisabled?: boolean;
   nativeVideoViewRef?: RefObject<View | null>;

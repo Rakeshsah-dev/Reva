@@ -7,6 +7,7 @@ import {NullControl} from '../NullControl';
 import type {VideoAnimations} from '../../types';
 import {styles} from './styles';
 import {Loader} from '../Loader';
+import {COPPER_PLAYER} from '../../../../theme/copperPlayer';
 
 export const playPauseRef = createRef<TouchableHighlight>();
 
@@ -20,6 +21,7 @@ interface PlayPauseProps {
   showControls: boolean;
   primaryColor: string;
   controlScale?: number;
+  copperCinema?: boolean;
 }
 
 // The rewind/forward buttons live in their own layer (see SeekControls) so the
@@ -34,6 +36,7 @@ export const PlayPause = ({
   showControls,
   primaryColor,
   controlScale = 1,
+  copperCinema = false,
 }: PlayPauseProps) => {
   const animatedStyles = {
     zIndex: 99999,
@@ -51,7 +54,12 @@ export const PlayPause = ({
         disabled={!showControls}
         callback={togglePlayPause}
         resetControlTimeout={resetControlTimeout}
-        style={styles.playContainer}
+        accessibilityRole="button"
+        accessibilityLabel={paused ? 'Play video' : 'Pause video'}
+        style={copperCinema ? [styles.playContainer, {
+          width: 62 * controlScale, height: 62 * controlScale,
+          justifyContent: 'center', borderRadius: 31 * controlScale, backgroundColor: primaryColor || COPPER_PLAYER.copper,
+        }] : styles.playContainer}
         controlRef={playPauseRef}
         {...(Platform.isTV ? {hasTVPreferredFocus: showControls} : {})}>
         {buffering ? (
@@ -59,8 +67,8 @@ export const PlayPause = ({
         ) : (
           <MaterialIcons
             name={paused ? 'play-arrow' : 'pause'}
-            size={70 * controlScale}
-            color="rgba(255,255,255,0.94)"
+            size={(copperCinema ? 36 : 70) * controlScale}
+            color={copperCinema ? COPPER_PLAYER.ink : "rgba(255,255,255,0.94)"}
             style={Platform.isTV && paused ? {marginLeft: 4} : undefined}
           />
         )}

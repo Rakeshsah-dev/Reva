@@ -1,4 +1,4 @@
-import RevaScreenHeading from '../../components/ui/RevaScreenHeading';
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import ScreenSafeArea from '../../components/ui/ScreenSafeArea';
 import ProviderAdultBadge from '../../components/ProviderAdultBadge';
@@ -11,12 +11,12 @@ import {
   Platform,
   TextInput,
   BackHandler,
+  StyleSheet,
 } from 'react-native';
 
 interface ProviderItemProps {
   item: ProviderExtension;
   isSelected: boolean;
-  isFirst: boolean;
   isLast: boolean;
   colors: any;
   onSelect: (item: ProviderExtension) => void;
@@ -45,7 +45,7 @@ function ProviderItemContent({
         numberOfLines={1}
         role="labelMediumEmphasized"
         style={{
-          color: isSelected ? colors.onSecondaryContainer : colors.onSurface,
+          color: isSelected ? colors.primary : colors.onSurface,
           marginTop: 9,
           textAlign: 'center',
         }}>
@@ -56,7 +56,7 @@ function ProviderItemContent({
           <MaterialIcons
             name="check-circle"
             size={18}
-            color={colors.onSecondaryContainer}
+            color={colors.primary}
           />
         </View>
       )}
@@ -67,7 +67,6 @@ function ProviderItemContent({
 const TVProviderItem = ({
   item,
   isSelected,
-  isFirst,
   isLast,
   colors,
   onSelect,
@@ -89,9 +88,6 @@ const TVProviderItem = ({
           if (itemRef.current) {
             const h = findNodeHandle(itemRef.current);
             setHandle(h);
-            if (screenFocused && isFirst && h) {
-              useTVNavigationStore.getState().setActiveScreenFocusHandle(h);
-            }
           }
         }}
         onFocus={() => {
@@ -102,17 +98,16 @@ const TVProviderItem = ({
             }
           }
         }}
-        hasTVPreferredFocus={isFirst}
         nextFocusRight={isLast ? handle : undefined}
         onPress={() => onSelect(item)}
-        borderRadius={20}
+        borderRadius={5}
         focusScale={1.08}
         style={{
           flex: 1,
-          backgroundColor: isSelected ? colors.secondaryContainer : colors.surfaceContainerHigh,
+          backgroundColor: isSelected ? colors.secondaryContainer : colors.surfaceContainerLow,
           borderColor: isSelected ? colors.primary : colors.outlineVariant,
-          borderRadius: 20,
-          borderWidth: isSelected ? 2 : 1,
+          borderRadius: 5,
+          borderWidth: isSelected ? 2 : StyleSheet.hairlineWidth,
         }}>
         <ProviderItemContent
           item={item}
@@ -138,13 +133,13 @@ const MobileProviderItem = ({
     }}>
     <TVFocusable
       onPress={() => onSelect(item)}
-      borderRadius={20}
+      borderRadius={5}
       style={{
         flex: 1,
-        backgroundColor: isSelected ? colors.secondaryContainer : colors.surfaceContainerHigh,
+        backgroundColor: isSelected ? colors.secondaryContainer : colors.surfaceContainerLow,
         borderColor: isSelected ? colors.primary : colors.outlineVariant,
-        borderRadius: 20,
-        borderWidth: isSelected ? 2 : 1,
+        borderRadius: 5,
+        borderWidth: isSelected ? 2 : StyleSheet.hairlineWidth,
       }}>
       <ProviderItemContent
         item={item}
@@ -175,14 +170,13 @@ import {
   useNavigation,
 } from '@react-navigation/native';
 import RenderProviderFlagIcon from '../../components/RenderProviderFLagIcon';
-import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
 import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStorage';
 import DnsPreference from './components/DnsPreference';
 import Button from '../../components/ui/Button';
 import SearchField, {type SearchFieldRef} from '../../components/ui/SearchField';
 import SettingsRow from '../../components/ui/SettingsRow';
-import SettingsSection from '../../components/ui/SettingsSection';
+import SettingsSection, {SettingsSectionHeading} from '../../components/ui/SettingsSection';
 import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
@@ -226,7 +220,7 @@ const Settings = ({navigation}: Props) => {
     () => (searching ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}) : []),
     [isIOS, isPlayStore, searchQuery, searching],
   );
-  const providerManagerRowRef = React.useRef<View>(null);
+  const appearanceRowRef = React.useRef<View>(null);
   const tabNavigation =
     useNavigation<NativeStackNavigationProp<TabStackParamList>>();
   const colors = useM3Colors();
@@ -236,9 +230,6 @@ const Settings = ({navigation}: Props) => {
   const provider = useBrowsingProvider();
   const setProvider = useContentStore(state => state.setProvider);
   const installedProviders = useVisibleInstalledProviders();
-  const hideDownloadsTab = useNavigationPreferencesStore(
-    state => state.hideDownloadsTab,
-  );
 
   const handleProviderSelect = useCallback(
     (item: ProviderExtension) => {
@@ -309,16 +300,15 @@ const Settings = ({navigation}: Props) => {
     () =>
       installedProviders.map((item, index) => (
         <ProviderItem
-          key={item.value}
+          key={`${item.source?.author || ''}:${item.value}`}
           item={item}
-          isSelected={provider.value === item.value}
-          isFirst={index === 0}
+          isSelected={provider.value === item.value && provider.source?.author === item.source?.author}
           isLast={index === installedProviders.length - 1}
           colors={colors}
           onSelect={handleProviderSelect}
         />
       )),
-    [installedProviders, provider.value, colors, handleProviderSelect],
+    [installedProviders, provider.value, provider.source?.author, colors, handleProviderSelect],
   );
 
   return (
@@ -345,20 +335,14 @@ const Settings = ({navigation}: Props) => {
             flexGrow: 1,
           }}>
           <View className="p-5">
-            {isTV ? (
-              <AppText
-                role="headlineLargeEmphasized"
-                className="mb-6 text-m3-on-background">
-                Settings
-              </AppText>
-            ) : (
-              <View style={{marginBottom: 24}}>
-                <RevaScreenHeading
-                  title="Settings"
-                  eyebrow="MAKE REVA YOURS"
-                />
-              </View>
-            )}
+            <View style={{marginBottom: 22}}>
+              <CopperSettingsHeading
+                index="05"
+                label="CONTROL ROOM"
+                title="Settings"
+                description="Set up your Reva experience"
+              />
+            </View>
 
             {isTV ? (
               <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 20}}>
@@ -377,7 +361,7 @@ const Settings = ({navigation}: Props) => {
                   <TVFocusable
                     accessibilityLabel="Clear settings search"
                     accessibilityRole="button"
-                    borderRadius={22}
+                    borderRadius={5}
                     onPress={() => {
                       setSearchQuery('');
                       searchFieldRef.current?.focus();
@@ -385,7 +369,7 @@ const Settings = ({navigation}: Props) => {
                     style={{
                       alignItems: 'center',
                       backgroundColor: colors.surfaceContainerHigh,
-                      borderRadius: 22,
+                      borderRadius: 5,
                       height: 48,
                       justifyContent: 'center',
                       width: 48,
@@ -475,48 +459,66 @@ const Settings = ({navigation}: Props) => {
               </>
             ) : (
               <>
-                <View className="mb-6">
-                  <AppText
-                    role="labelLarge"
-                    className="mb-3"
-                    style={{color: colors.onSurfaceVariant}}>
-                    Content Provider
-                  </AppText>
-                  <View
-                    style={{
-                      backgroundColor: colors.surfaceContainerLow,
-                      borderRadius: 24,
-                      height: 116,
-                      justifyContent: 'center',
-                    }}>
-                    <ScrollView
-                      horizontal
-                      nestedScrollEnabled
-                      focusable={false}
-                      accessible={false}
-                      showsHorizontalScrollIndicator={false}
-                      style={{flexGrow: 0}}
-                      contentContainerStyle={{
-                        alignItems: 'center',
-                        paddingHorizontal: 10,
-                      }}>
-                      <View style={{flexDirection: 'row', alignItems: 'center'}}>
-                        {providersList}
-                      </View>
-                      {installedProviders.length === 0 && (
-                        <AppText
-                          role="bodyMedium"
-                          style={{color: colors.onSurfaceVariant}}>
-                          No providers installed
-                        </AppText>
-                      )}
-                    </ScrollView>
-                  </View>
+                <SettingsSection index="01" title="Appearance">
+                  <SettingsRow
+                    ref={appearanceRowRef}
+                    hasTVPreferredFocus={isTV}
+                    title="Appearance"
+                    description="Theme, artwork, and navigation"
+                    icon="palette-outline"
+                    divider={false}
+                    onPress={() => navigation.navigate('Appearance')}
+                  />
+                </SettingsSection>
+
+                <SettingsSection index="02" title="Playback">
+                  <SettingsRow
+                    title="Player settings"
+                    description="Playback controls, subtitles, casting, and gestures"
+                    icon="play-circle-outline"
+                    divider={false}
+                    onPress={() => navigation.navigate('PlayerSettings')}
+                  />
+                </SettingsSection>
+
+                <SettingsSection index="03" title="Downloads">
+                  <SettingsRow
+                    title="Downloads"
+                    description="View saved videos and active downloads"
+                    icon="download-circle-outline"
+                    onPress={() => navigation.navigate('DownloadsStack')}
+                  />
+                  <SettingsRow
+                    title="Preferences"
+                    description="Download location, search, and app behaviour"
+                    icon="tune-variant"
+                    divider={false}
+                    onPress={() => navigation.navigate('Preferences')}
+                  />
+                </SettingsSection>
+
+                <View style={{marginBottom: 16}}>
+                  <SettingsSectionHeading index="04" title="Providers" />
+                  <ScrollView
+                    horizontal
+                    nestedScrollEnabled
+                    focusable={false}
+                    accessible={false}
+                    showsHorizontalScrollIndicator={false}
+                    style={{flexGrow: 0}}
+                    contentContainerStyle={{alignItems: 'center', paddingVertical: isTV ? 6 : 2}}>
+                    <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                      {providersList}
+                    </View>
+                    {installedProviders.length === 0 && (
+                      <AppText role="bodyMedium" style={{color: colors.onSurfaceVariant}}>
+                        No providers installed
+                      </AppText>
+                    )}
+                  </ScrollView>
                 </View>
                 <SettingsSection title="Provider tools">
                   <SettingsRow
-                    ref={providerManagerRowRef}
-                    hasTVPreferredFocus={isTV && installedProviders.length === 0}
                     title="Provider Manager"
                     description="Install, update, and test provider extensions"
                     icon="puzzle-outline"
@@ -525,11 +527,11 @@ const Settings = ({navigation}: Props) => {
                   />
                 </SettingsSection>
 
-                <SettingsSection title="Network">
+                <SettingsSection index="05" title="Network">
                   <DnsPreference />
                 </SettingsSection>
 
-                <SettingsSection title="Notifications">
+                <SettingsSection index="06" title="Notifications">
                   <SettingsRow
                     title="Followed shows"
                     description={followedShowsDescription}
@@ -539,37 +541,7 @@ const Settings = ({navigation}: Props) => {
                   />
                 </SettingsSection>
 
-                <SettingsSection title="Options">
-                  <SettingsRow
-                    title="Appearance"
-                    description="Theme mode, background, colors, and layout"
-                    icon="palette-outline"
-                    onPress={() => navigation.navigate('Appearance')}
-                  />
-                  <SettingsRow
-                    title="Player settings"
-                    description="Playback controls, subtitles, and gestures"
-                    icon="play-circle-outline"
-                    onPress={() => navigation.navigate('PlayerSettings')}
-                  />
-                  {hideDownloadsTab && (
-                    <SettingsRow
-                      title="Downloads"
-                      description="Manage saved videos and active downloads"
-                      icon="download-circle-outline"
-                      onPress={() => navigation.navigate('DownloadsStack')}
-                    />
-                  )}
-                  <SettingsRow
-                    title="Preferences"
-                    description="Downloads, search, and app behavior"
-                    icon="tune-variant"
-                    divider={false}
-                    onPress={() => navigation.navigate('Preferences')}
-                  />
-                </SettingsSection>
-
-                <SettingsSection title="Data Management">
+                <SettingsSection index="07" title="Data Management">
                   <SettingsRow
                     title="Data management"
                     description="Backups, cache, watch progress, and sync"
@@ -579,7 +551,7 @@ const Settings = ({navigation}: Props) => {
                   />
                 </SettingsSection>
 
-                <SettingsSection title="Reva">
+                <SettingsSection index="08" title="Reva">
                   <SettingsRow
                     title="Diagnostics and licenses"
                     description="Version, troubleshooting and open-source credits"

@@ -31,6 +31,7 @@ import {TVFocusable, TVFocusGuide} from './tv';
 import {useTVFocusBorderColor} from '../lib/tv/useTVFocusBorderColor';
 
 import AppText from './ui/Text';
+import useCopperHeroStore from '../lib/zustand/copperHeroStore';
 import {beginUIInteraction, endUIInteraction} from '../lib/performance/idleWork';
 
 const SKELETON_CARD_WIDTH = isTV ? 124 : 138;
@@ -50,12 +51,14 @@ const SliderSeparator = () => <View style={{width: isTV ? 14 : 12}} />;
 const SliderPosterItem = memo(
   ({
     item,
+    cinemaAccent,
     enableHoldPreview,
     onPressItem,
     onPreviewStart,
     onPreviewRelease,
   }: {
     item: Post;
+    cinemaAccent?: string;
     enableHoldPreview: boolean;
     onPressItem: (item: Post) => void;
     onPreviewStart: (item: Post, preview: ResolvedPostPreview) => number;
@@ -104,7 +107,8 @@ const SliderPosterItem = memo(
         poster={item.image}
         width={cardWidth}
         aspectRatio={item.aspectRatio}
-        borderRadius={item.borderRadius}
+        borderRadius={cinemaAccent ? 6 : item.borderRadius}
+        cinemaAccent={cinemaAccent}
         cornerTag={item.cornerTag || item.tag}
         onPress={handlePress}
         onLongPress={preview ? handleLongPress : undefined}
@@ -125,6 +129,7 @@ const Slider = ({
   error,
   deferPosts = false,
   enableHoldPreview = false,
+  copperHome = false,
 }: {
   isLoading: boolean;
   title: string;
@@ -136,6 +141,7 @@ const Slider = ({
   error?: string;
   deferPosts?: boolean;
   enableHoldPreview?: boolean;
+  copperHome?: boolean;
 }): React.ReactElement => {
   // Explicit row providers must not subscribe recycled/offscreen rows to the
   // global selection change before Home supplies their new data.
@@ -146,7 +152,8 @@ const Slider = ({
     enableHoldPreview ? (state?.holdPreviewEnabled ?? true) : false,
   );
   const colors = useM3Colors();
-  const focusBorderColor = useTVFocusBorderColor();
+  const cinemaAccent = useCopperHeroStore(state => copperHome ? state.accent : undefined);
+  const focusBorderColor = useTVFocusBorderColor(cinemaAccent);
   const navigation =
     useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
   const [isSelected, setSelected] = React.useState('');
@@ -246,6 +253,7 @@ const Slider = ({
     ({item}: {item: Post}) => (
       <SliderPosterItem
         item={item}
+        cinemaAccent={cinemaAccent}
         enableHoldPreview={holdPreviewEnabled}
         onPressItem={handleItemPress}
         onPreviewStart={handlePreviewStart}
@@ -253,6 +261,7 @@ const Slider = ({
       />
     ),
     [
+      cinemaAccent,
       handleItemPress,
       handlePreviewRelease,
       handlePreviewStart,
@@ -272,7 +281,7 @@ const Slider = ({
   return (
     <TVFocusGuide
       autoFocus={false}
-      style={{gap: 10, marginTop: 34, overflow: 'visible'}}>
+      style={{gap: 10, marginTop: copperHome ? 26 : 34, overflow: 'visible'}}>
       <View
         style={{
           alignItems: 'center',
@@ -287,6 +296,7 @@ const Slider = ({
             flex: 1,
             marginRight: 12,
             minWidth: 0,
+            ...(copperHome ? {textTransform: 'uppercase' as const, letterSpacing: 2, fontWeight: '800' as const, fontSize: 17} : {}),
           }}
           numberOfLines={1}>
           {title}
@@ -296,15 +306,15 @@ const Slider = ({
             accessibilityRole="button"
             accessibilityLabel={`See all ${title}`}
             onPress={handleMorePress}
-            borderRadius={18}
+            borderRadius={copperHome ? 5 : 18}
             focusScale={1.1}
             focusBorderColor={focusBorderColor}
             style={{
               alignItems: 'center',
-              backgroundColor: colors.surfaceContainerHigh,
-              borderWidth: 1,
+              backgroundColor: copperHome ? 'transparent' : colors.surfaceContainerHigh,
+              borderWidth: copperHome ? 0 : 1,
               borderColor: colors.outlineVariant,
-              borderRadius: 20,
+              borderRadius: copperHome ? 5 : 20,
               flexShrink: 0,
               justifyContent: 'center',
               minHeight: 36,
@@ -324,18 +334,19 @@ const Slider = ({
               <AppText
                 role="labelLargeEmphasized"
                 numberOfLines={1}
-                style={{color: colors.primary, marginRight: 2}}>
-                See all
+                style={{color: cinemaAccent ?? colors.primary, marginRight: 2}}>
+                {copperHome ? 'VIEW ALL' : 'See all'}
               </AppText>
               <MaterialCommunityIcons
                 name="chevron-right"
-                color={colors.primary}
+                color={cinemaAccent ?? colors.primary}
                 size={18}
               />
             </View>
           </TVFocusable>
         )}
       </View>
+      {copperHome ? <View pointerEvents="none" style={{height: 1, marginHorizontal: 20, backgroundColor: colors.outlineVariant}} /> : null}
       {deferPosts ? (
         // One static placeholder instead of mounting animated skeletons and
         // native text/image cells for every incoming row in the same commit.

@@ -1,3 +1,4 @@
+import {COPPER_PLAYER} from '../../../theme/copperPlayer';
 import type {PlayerControlStyle} from '../../../lib/player/controlStyle';
 import React, {memo} from 'react';
 import {
@@ -20,6 +21,7 @@ interface TopControlProps {
   onLayout?: (event: LayoutChangeEvent) => void;
   controlScale?: number;
   controlAppearance?: PlayerControlStyle;
+  copperCinema?: boolean;
   showControls: boolean;
   panHandlers: GestureResponderHandlers;
   animations: VideoAnimations;
@@ -40,6 +42,7 @@ export const TopControls = memo(
     onLayout,
     controlScale = 1,
     controlAppearance,
+    copperCinema = false,
     showControls,
     panHandlers,
     animations: {AnimatedView, controlsOpacity, topControl},
@@ -104,6 +107,11 @@ export const TopControls = memo(
                   borderWidth: StyleSheet.hairlineWidth,
                   borderColor: 'rgba(255,255,255,0.14)',
                   backgroundColor: `rgba(0,0,0,${controlAppearance.backgroundOpacity})`,
+                },
+                copperCinema && titleBackground && {
+                  borderRadius: 6 * controlScale,
+                  borderColor: COPPER_PLAYER.edge,
+                  backgroundColor: COPPER_PLAYER.panel,
                 },
               ]}>
               {backControl}

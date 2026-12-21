@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import React, {useCallback, useState} from 'react';
 import {BackHandler, DevSettings, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
@@ -216,7 +217,7 @@ export default function DataManagement({navigation}: Props) {
             accessibilityLabel="Go back"
             accessibilityRole="button"
             onPress={() => navigation.goBack()}
-            borderRadius={22}
+            borderRadius={5}
             style={{
               alignItems: 'center',
               height: 44,
@@ -230,11 +231,9 @@ export default function DataManagement({navigation}: Props) {
               color={colors.onBackground}
             />
           </TVFocusable>
-          <AppText
-            role="headlineLargeEmphasized"
-            className="text-m3-on-background">
-            Data management
-          </AppText>
+          <View style={{flex: 1}}>
+              <CopperSettingsHeading index="07" label="CONTROL ROOM" title="Data management" />
+            </View>
         </View>
         <AppText
           role="bodyLarge"

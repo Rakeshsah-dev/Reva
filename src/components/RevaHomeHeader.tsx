@@ -2,9 +2,8 @@ import React from 'react';
 import {Image, Pressable, View} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import AppText from './ui/Text';
-import GlassReflection from './ui/GlassReflection';
-import {isLightHex} from '../theme/seeds';
 import {useM3Colors} from '../theme/M3PaletteContext';
+import useCopperHeroStore from '../lib/zustand/copperHeroStore';
 
 interface Props {
   provider?: string;
@@ -18,6 +17,7 @@ export default function RevaHomeHeader({
   onSearch,
 }: Props) {
   const colors = useM3Colors();
+  const accent = useCopperHeroStore(state => state.accent);
 
   return (
     <View style={{
@@ -31,7 +31,7 @@ export default function RevaHomeHeader({
       <Image
         source={require('../../assets/reva/icon.png')}
         resizeMode="contain"
-        style={{width: 48, height: 48, borderRadius: 13}}
+        style={{width: 48, height: 48, borderRadius: 8}}
       />
 
       <View style={{flex: 1, minWidth: 0}}>
@@ -41,23 +41,25 @@ export default function RevaHomeHeader({
             color: colors.onBackground,
             letterSpacing: -1.5,
           }}>
-          reva.
+          REVA
         </AppText>
 
         <AppText
           role="labelSmall"
           numberOfLines={1}
           style={{color: colors.onSurfaceVariant}}>
-          {provider || 'BY RAKESH'}
+          BY RAKESH
         </AppText>
       </View>
 
       {[
         {icon: 'layers-outline' as const,
-         label: 'Open provider drawer',
+         label: provider ? `Switch provider, current: ${provider}` : 'Switch provider',
+         text: 'Source',
          action: onMenu},
         {icon: 'magnify' as const,
          label: 'Search content',
+         text: undefined,
          action: onSearch},
       ].map(item => item.action ? (
         <Pressable
@@ -66,22 +68,25 @@ export default function RevaHomeHeader({
           accessibilityLabel={item.label}
           onPress={item.action}
           style={({pressed}) => ({
-            width: 48,
+            minWidth: item.text ? 81 : 45,
+            paddingHorizontal: item.text ? 8 : 0,
             height: 48,
-            borderRadius: 24,
+            borderRadius: 5,
+            flexDirection: 'row',
+            gap: 5,
             borderWidth: 1,
-            borderColor: colors.outlineVariant,
+            borderColor: item.text ? accent : colors.outlineVariant,
             backgroundColor: colors.surfaceContainerHigh,
             alignItems: 'center',
             justifyContent: 'center',
             transform: [{scale: pressed ? 0.94 : 1}],
           })}>
-          <GlassReflection light={isLightHex(colors.background)} corners={{borderRadius: 24}} />
           <MaterialCommunityIcons
             name={item.icon}
-            size={24}
-            color={colors.onSurface}
+            size={item.text ? 17 : 24}
+            color={item.text ? accent : colors.onSurface}
           />
+          {item.text ? <AppText role="labelMediumEmphasized" style={{color: colors.onSurface}}>{item.text}</AppText> : null}
         </Pressable>
       ) : null)}
     </View>

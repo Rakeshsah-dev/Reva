@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import React, {useCallback, useState} from 'react';
 import {ActivityIndicator, BackHandler, Image, Platform, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
@@ -383,7 +384,7 @@ export default function FollowedShows({navigation}: Props) {
             accessibilityLabel="Go back"
             accessibilityRole="button"
             onPress={navigation.goBack}
-            borderRadius={22}
+            borderRadius={5}
             style={{
               alignItems: 'center',
               height: 44,
@@ -397,11 +398,9 @@ export default function FollowedShows({navigation}: Props) {
               color={colors.onBackground}
             />
           </TVFocusable>
-          <AppText
-            role="headlineLargeEmphasized"
-            style={{color: colors.onBackground}}>
-            Followed shows
-          </AppText>
+          <View style={{flex: 1}}>
+              <CopperSettingsHeading index="06" label="CONTROL ROOM" title="Followed shows" />
+            </View>
         </View>
 
         <SettingsSection title="Updates">

@@ -72,7 +72,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
           onBlur={() => {
             installFocusedRef.current = false;
           }}
-          borderRadius={16}
+          borderRadius={5}
           focusScale={1.04}
           style={{
             height: 48,
@@ -81,7 +81,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: colors.primary,
-            borderRadius: 16,
+            borderRadius: 5,
           }}>
           {installing ? (
             <ActivityIndicator size="small" color={colors.onPrimary} />
@@ -115,7 +115,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
         accessibilityLabel={`Test ${provider.display_name}`}
         disabled={testStatus === 'testing'}
         onPress={onTest}
-        borderRadius={16}
+        borderRadius={5}
         focusScale={1.05}
         style={{
           height: 48,
@@ -126,7 +126,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
           justifyContent: 'center',
           paddingHorizontal: 4,
           backgroundColor: colors.surfaceContainerHighest,
-          borderRadius: 16,
+          borderRadius: 5,
         }}>
         {testStatus === 'testing' ? (
           <ActivityIndicator size="small" color={primary} />
@@ -151,7 +151,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
           testID={`settings-provider-${itemKey}`}
           accessibilityLabel={`Settings for ${provider.display_name}`}
           onPress={onOpenSettings}
-          borderRadius={16}
+          borderRadius={5}
           focusScale={1.05}
           style={{
             height: 48,
@@ -162,7 +162,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
             justifyContent: 'center',
             paddingHorizontal: 4,
             backgroundColor: colors.surfaceContainerHighest,
-            borderRadius: 16,
+            borderRadius: 5,
           }}>
           <MaterialCommunityIcons
             name="cog"
@@ -187,7 +187,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
         testID={`uninstall-provider-${itemKey}`}
         accessibilityLabel={`Uninstall ${provider.display_name}`}
         onPress={onUninstall}
-        borderRadius={16}
+        borderRadius={5}
         focusScale={1.05}
         style={{
           height: 48,
@@ -198,7 +198,7 @@ export const ProviderCardActions: React.FC<ProviderCardActionsProps> = ({
           justifyContent: 'center',
           paddingHorizontal: 4,
           backgroundColor: colors.surfaceContainerHighest,
-          borderRadius: 16,
+          borderRadius: 5,
         }}>
         <MaterialCommunityIcons
           name="delete-outline"

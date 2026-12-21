@@ -5,15 +5,16 @@ import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 type Props = React.ComponentProps<typeof Pressable> & {
   focusRadius?: number;
   focusWidth?: number;
+  focusColor?: string;
 };
 
 // Keep layout styles static: NativeWind does not preserve the player's layout
 // when a focus-dependent style function is passed through its Pressable wrapper.
 const TVFocusPressable = forwardRef<View, Props>(function TVFocusPressableView(
-  {children, focusRadius = 12, focusWidth = 2.5, ...props},
+  {children, focusRadius = 12, focusWidth = 2.5, focusColor, ...props},
   ref,
 ) {
-  const color = useTVFocusBorderColor();
+  const color = useTVFocusBorderColor(focusColor);
   return (
     <Pressable {...props} ref={ref}>
       {state => (

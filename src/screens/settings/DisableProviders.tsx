@@ -6,7 +6,7 @@ import {SvgUri} from 'react-native-svg';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import AppText from '../../components/ui/Text';
 import SettingsSwitchRow from '../../components/ui/SettingsSwitchRow';
-import Surface from '../../components/ui/Surface';
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
@@ -55,7 +55,8 @@ const DisableProviders = ({navigation}: any) => {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{paddingBottom: 40, paddingTop: 20}}>
         <View className="px-5">
-          <View className="mb-2 flex-row items-center justify-between">
+          <CopperSettingsHeading label="SOURCE CONTROLS" index="04" title="Provider visibility" />
+          <View className="mb-4 flex-row items-center justify-between">
             <View style={{flexDirection: 'row', alignItems: 'center'}}>
               {navigation?.canGoBack?.() ? (
                 <TVFocusable
@@ -63,7 +64,7 @@ const DisableProviders = ({navigation}: any) => {
                   accessibilityLabel="Go back"
                   accessibilityRole="button"
                   onPress={() => navigation.goBack()}
-                  borderRadius={22}
+                  borderRadius={5}
                   style={{
                     alignItems: 'center',
                     height: 44,
@@ -79,20 +80,22 @@ const DisableProviders = ({navigation}: any) => {
                 </TVFocusable>
               ) : null}
               <AppText
-                role="headlineLargeEmphasized"
+                role="titleMediumEmphasized"
                 className="text-m3-on-background">
-                Disable Providers
+                Discovery sources
               </AppText>
             </View>
             <TVFocusable
               onPress={enableAll}
-              borderRadius={16}
+              borderRadius={5}
               focusScale={1.05}
               accessibilityRole="button"
               accessibilityLabel="Enable all providers"
               style={{
-                backgroundColor: colors.surfaceContainerHigh,
-                borderRadius: 16,
+                backgroundColor: colors.surfaceContainerLow,
+                borderColor: colors.outlineVariant,
+                borderWidth: 1,
+                borderRadius: 5,
                 paddingHorizontal: 16,
                 paddingVertical: 10,
               }}>
@@ -108,7 +111,7 @@ const DisableProviders = ({navigation}: any) => {
             Choose which built-in sources can appear in discovery results
           </AppText>
 
-        <Surface level="low" className="overflow-hidden">
+        <View style={{backgroundColor: colors.surfaceContainerLow, borderColor: colors.outlineVariant, borderWidth: 1, borderRadius: 5}}>
           {providersList.map((provider, index) => (
             <View
               key={provider.value}
@@ -119,7 +122,7 @@ const DisableProviders = ({navigation}: any) => {
               }}>
               <View className="ml-4 flex-row items-center">
                 <View
-                  className="mr-1 h-11 w-11 items-center justify-center rounded-2xl"
+                  className="mr-1 h-11 w-11 items-center justify-center rounded"
                   style={{backgroundColor: colors.secondaryContainer}}>
                   <SvgUri width={24} height={24} uri={provider.icon} />
                 </View>
@@ -135,7 +138,7 @@ const DisableProviders = ({navigation}: any) => {
               </View>
             </View>
           ))}
-        </Surface>
+        </View>
 
         <AppText
           role="bodySmall"
