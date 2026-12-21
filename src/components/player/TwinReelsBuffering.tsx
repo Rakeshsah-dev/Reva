@@ -94,7 +94,7 @@ export default function TwinReelsBuffering({
 }
 
 const styles = StyleSheet.create({
-  overlay: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', zIndex: 80},
+  overlay: {...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', zIndex: 80},
   badge: {
     alignItems: 'center', gap: 4, paddingHorizontal: 11, paddingVertical: 6,
     borderRadius: 7, borderWidth: StyleSheet.hairlineWidth,

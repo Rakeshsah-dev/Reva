@@ -119,6 +119,7 @@ const mockSetProvider = jest.fn();
 const mockSetInstalledProviders = jest.fn();
 const mockSetAvailableProviders = jest.fn();
 const mockInstallProvider = jest.fn();
+const mockFetchManifest = jest.fn();
 const mockTestProvider = jest.fn();
 const mockUninstallProvider = jest.fn();
 
@@ -148,6 +149,7 @@ jest.mock('../src/lib/storage/extensionStorage', () => ({
       author: 'fixture',
       url: 'https://example.test/fixture',
     })),
+    getProviderSources: jest.fn(() => [{author: 'fixture', url: 'https://example.test/fixture'}]),
     getInstalledProviders: jest.fn(() => mockInstalledProviders),
     getAvailableProviders: jest.fn(() => mockAvailableProviders),
     isProviderInstalled: jest.fn(() => false),
@@ -155,10 +157,15 @@ jest.mock('../src/lib/storage/extensionStorage', () => ({
   },
 }));
 
+jest.mock('../src/lib/services/ProviderManager', () => ({
+  providerManager: {clearProviderState: jest.fn()},
+}));
+
 jest.mock('../src/lib/services/ExtensionManager', () => ({
   extensionManager: {
     initialize: jest.fn(async () => undefined),
     installProvider: (...args: unknown[]) => mockInstallProvider(...args),
+    fetchManifest: (...args: unknown[]) => mockFetchManifest(...args),
   },
 }));
 
@@ -183,6 +190,12 @@ jest.mock('../src/lib/services/providerDiagnostics', () => {
     testProvider: (...args: unknown[]) => mockTestProvider(...args),
   };
 });
+
+jest.mock('../src/lib/zustand/navigationPreferencesStore', () => ({
+  __esModule: true,
+  default: (select: (state: {hideAdultProviders: boolean}) => unknown) =>
+    select({hideAdultProviders: false}),
+}));
 
 jest.mock('../src/lib/storage', () => ({
   settingsStorage: {
@@ -226,6 +239,7 @@ describe('Extensions provider installation', () => {
     mockSetInstalledProviders.mockClear();
     mockSetAvailableProviders.mockClear();
     mockInstallProvider.mockReset();
+    mockFetchManifest.mockReset();
     mockTestProvider.mockReset();
     mockUninstallProvider.mockReset();
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -238,6 +252,36 @@ describe('Extensions provider installation', () => {
     });
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it('shows a retry for a broken source and clears it after a successful refresh', async () => {
+    mockFetchManifest
+      .mockRejectedValueOnce(new Error('Request failed with status code 404'))
+      .mockResolvedValueOnce(mockAvailableProviders);
+
+    await act(async () => {
+      tree = renderer.create(
+        <Extensions navigation={{navigate: jest.fn()} as never} route={{} as never} />,
+      );
+    });
+
+    const findButton = (label: string) =>
+      tree!.root.findAll(node => node.props.accessibilityLabel === label && !!node.props.onPress)[0];
+
+    await act(async () => {
+      await findButton('Refresh providers').props.onPress();
+    });
+
+    const retry = findButton('Retry loading the current provider source');
+    expect(retry).toBeDefined();
+    expect(tree!.root.findByProps({testID: 'install-provider-fixture:slow-provider'})).toBeDefined();
+    expect(mockFetchManifest).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await retry.props.onPress();
+    });
+    expect(findButton('Retry loading the current provider source')).toBeUndefined();
+    expect(mockFetchManifest).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the current provider active after installing another provider', async () => {

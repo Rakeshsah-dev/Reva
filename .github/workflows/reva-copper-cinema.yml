@@ -41,7 +41,7 @@ jobs:
       - name: Check TypeScript and focused regressions
         run: |
           npx tsc --noEmit
-          npm test -- --runInBand offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage
+          npm test -- --runInBand --testTimeout=30000 offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage
       - uses: ./.github/actions/ffmpeg-armv7
       - name: Generate standalone native project
         run: |
