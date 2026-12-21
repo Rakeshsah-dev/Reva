@@ -5,9 +5,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: reva-copper-cinema-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 65
     env:
       APP_VARIANT: standalone
       CI: 'true'
@@ -48,6 +52,7 @@ jobs:
           npm run build:sandbox
           npx expo prebuild --platform android --clean --no-install
       - name: Compile signed release APK
+        timeout-minutes: 50
         env:
           MYAPP_UPLOAD_STORE_PASSWORD: ${{ secrets.REVA_KEYSTORE_PASSWORD }}
           MYAPP_UPLOAD_KEY_ALIAS: ${{ secrets.REVA_KEY_ALIAS }}
@@ -57,7 +62,7 @@ jobs:
           export MYAPP_UPLOAD_STORE_FILE="$RUNNER_TEMP/reva-release.keystore"
           cd android
           chmod +x gradlew
-          ./gradlew :app:assembleRelease \
+          ./gradlew --no-daemon --console=plain :app:assembleRelease \
             -Pandroid.injected.signing.store.file="$MYAPP_UPLOAD_STORE_FILE" \
             -Pandroid.injected.signing.store.password="$MYAPP_UPLOAD_STORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$MYAPP_UPLOAD_KEY_ALIAS" \
