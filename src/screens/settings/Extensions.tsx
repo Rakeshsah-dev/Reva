@@ -28,6 +28,8 @@ import {
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {settingsStorage} from '../../lib/storage';
 import ProviderSourceManager from './components/ProviderSourceManager';
+import BulkProviderInstaller from './components/BulkProviderInstaller';
+import {bulkInstallCandidates} from '../../lib/services/bulkProviderInstall';
 import ProviderCard, {ProviderTestStatus} from './components/ProviderCard';
 import {isProviderVisible} from '../../lib/hooks/useVisibleProviders';
 import {deprecatedProviderKeys} from '../../lib/providers/deprecatedProviders';
@@ -129,6 +131,9 @@ const Extensions = ({navigation, route}: Props) => {
   const [installingProvider, setInstallingProvider] = useState<string | null>(
     null,
   );
+  const [bulkSource, setBulkSource] = useState<ProviderSource | null>(null);
+  const bulkOpenRef = useRef(false);
+  const individualInstalls = useRef(0);
   const [updatingProvider, setUpdatingProvider] = useState<string | null>(null);
   const [updateInfos, setUpdateInfos] = useState<UpdateInfo[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -299,6 +304,7 @@ const Extensions = ({navigation, route}: Props) => {
   };
 
   const handleInstallProvider = async (provider: ProviderExtension) => {
+    if (bulkOpenRef.current) return;
     if (!provider || !provider.value) {
       showDialog('Error', 'Invalid provider data', 'error');
       return;
@@ -312,6 +318,7 @@ const Extensions = ({navigation, route}: Props) => {
     }
 
     const providerKey = `${provider.source?.author || ''}:${provider.value}`;
+    individualInstalls.current += 1;
     setInstallingProvider(providerKey);
     try {
       await extensionManager.installProvider(provider);
@@ -350,6 +357,7 @@ const Extensions = ({navigation, route}: Props) => {
         'error',
       );
     } finally {
+      individualInstalls.current -= 1;
       setInstallingProvider(null);
     }
   };
@@ -590,6 +598,13 @@ const Extensions = ({navigation, route}: Props) => {
     () => new Set(installedProviders.map(providerListKey)),
     [installedProviders],
   );
+  const bulkCandidates = bulkInstallCandidates(availableProviders, installedProviders, extensionStorage.getProviderSource(), hideAdultProviders);
+  const openBulk = () => {
+    const source = extensionStorage.getProviderSource();
+    if (!source || bulkOpenRef.current || individualInstalls.current || refreshing || updatingProvider || !bulkCandidates.length) return;
+    bulkOpenRef.current = true;
+    setBulkSource({...source});
+  };
   const updatesByKey = useMemo(
     () => new Map(updateInfos.map(info => [providerListKey(info.provider), info])),
     [updateInfos],
@@ -798,6 +813,25 @@ const Extensions = ({navigation, route}: Props) => {
         />
       </View>
 
+      {bulkCandidates.length > 0 && (
+        <TVFocusable
+          testID="open-bulk-provider-install"
+          accessibilityRole="button"
+          accessibilityLabel="Bulk install providers"
+          disabled={!!installingProvider || !!updatingProvider || refreshing}
+          onPress={openBulk}
+          borderRadius={5}
+          style={{marginTop: 8, marginHorizontal: 20, minHeight: 48, paddingHorizontal: 14,
+            flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 5,
+            backgroundColor: colors.surfaceContainerHigh}}>
+          <MaterialCommunityIcons name="checkbox-multiple-marked-outline" size={22} color={primary}/>
+          <AppText role="labelLargeEmphasized" style={{color: colors.onSurface, flex: 1}}>Select providers to install</AppText>
+          <AppText role="labelMediumEmphasized" style={{color: primary}}>{bulkCandidates.length}</AppText>
+        </TVFocusable>
+      )}
+      {bulkSource && <BulkProviderInstaller source={bulkSource} available={availableProviders}
+        installed={installedProviders} onChanged={() => loadProviders()}
+        onClose={() => { bulkOpenRef.current = false; setBulkSource(null); loadProviders(); }} />}
       {/* Keep all TV focus targets attached; window phone cards. */}
       {isTV ? (
 <ScrollView

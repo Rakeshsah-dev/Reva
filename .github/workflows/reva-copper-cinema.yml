@@ -45,7 +45,8 @@ jobs:
       - name: Check TypeScript and focused regressions
         run: |
           npx tsc --noEmit
-          npm test -- --runInBand --testTimeout=30000 offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage
+          npm test -- --runInBand --testTimeout=30000 offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage bulkProviderInstall
+          npm test -- --runInBand --testTimeout=30000 Extensions --testNamePattern='bulk installs selected providers'
       - uses: ./.github/actions/ffmpeg-armv7
       - name: Generate standalone native project
         run: |
@@ -156,7 +157,7 @@ jobs:
             python3 scripts/check-ffmpeg-abis.py "$apk" || fail "FFmpeg ABI check failed"
 
             version=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
-            [[ "$version" -ge 231 ]] || fail "Version code will not upgrade existing builds"
+            [[ "$version" -ge 232 ]] || fail "Version code will not upgrade existing builds"
             cp "$apk" "apks/Reva-Copper-Cinema.apk"
             echo "APK verification PASSED"
           done

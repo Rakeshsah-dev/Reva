@@ -191,11 +191,11 @@ jest.mock('../src/lib/services/providerDiagnostics', () => {
   };
 });
 
-jest.mock('../src/lib/zustand/navigationPreferencesStore', () => ({
-  __esModule: true,
-  default: (select: (state: {hideAdultProviders: boolean}) => unknown) =>
-    select({hideAdultProviders: false}),
-}));
+jest.mock('../src/lib/zustand/navigationPreferencesStore', () => {
+  const store = (select: (state: {hideAdultProviders: boolean}) => unknown) => select(store.getState());
+  store.getState = () => ({hideAdultProviders: false});
+  return {__esModule: true, default: store};
+});
 
 jest.mock('../src/lib/storage', () => ({
   settingsStorage: {
@@ -252,6 +252,24 @@ describe('Extensions provider installation', () => {
     });
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it('bulk installs selected providers, skips installed ones, and leaves the active one alone', async () => {
+    mockAvailableProviders = [newProvider, secondProvider, existingProvider];
+    mockInstallProvider.mockImplementation(async p => {
+      mockInstalledProviders = [...mockInstalledProviders, {...p, installed: true}];
+    });
+    await act(async () => {
+      tree = renderer.create(<Extensions navigation={{navigate: jest.fn()} as never} route={{} as never} />);
+    });
+    const press = (id: string) => tree!.root.findAll(node => node.props.testID === id && typeof node.props.onPress === 'function')[0].props.onPress();
+    act(() => {press('open-bulk-provider-install');});
+    act(() => {press('bulk-select-all');});
+    act(() => {press('bulk-provider-second-provider');});
+    await act(async () => {press('bulk-install-selected');});
+    expect(mockInstallProvider).toHaveBeenCalledTimes(1);
+    expect(mockInstallProvider).toHaveBeenCalledWith(newProvider);
+    expect(mockSetProvider).not.toHaveBeenCalled();
   });
 
   it('shows a retry for a broken source and clears it after a successful refresh', async () => {
