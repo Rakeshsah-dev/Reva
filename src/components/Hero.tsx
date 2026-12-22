@@ -1,5 +1,5 @@
 import {normalizeContentTags} from '../lib/contentTags';
-import {fitArtworkSize} from '../lib/artworkLayout';
+import {cinemaHeroHeight, getImmersiveHeroArtwork} from '../lib/immersiveHeroArtwork';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {settingsStorage} from '../lib/storage';
@@ -28,7 +28,6 @@ import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
   FadeInDown,
-  FadeOut,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -37,12 +36,11 @@ import Animated, {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {HomeStackParamList} from '../App';
 import {
-  useArtworkShape,
   useHeroMetadata,
   useHeroRotation,
 } from '../lib/hooks/useHomePageData';
 import {useBrowsingProvider} from '../lib/hooks/useVisibleProviders';
-import useHeroStore from '../lib/zustand/herostore';
+import type {Post} from '../lib/providers/types';
 import useCopperHeroStore, {COPPER_HERO_ACCENT} from '../lib/zustand/copperHeroStore';
 import useWatchListStore, {type WatchList} from '../lib/zustand/watchListStore';
 import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesStore';
@@ -59,7 +57,10 @@ import {useTVRemote} from '../lib/tv/useTVRemote';
 
 import HomeProviderSearch from './HomeProviderSearch';
 
+const EMPTY_HEROES: Post[] = [];
+
 interface HeroProps {
+  posts?: Post[];
   externalControls?: boolean;
   isDrawerOpen: boolean;
   isVisible?: boolean;
@@ -90,8 +91,6 @@ const getReadableContentColor = (background: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#080808' : '#FFFFFF';
 };
 
-const HERO_HEIGHT = 410;
-const MIN_POSTER_HEIGHT = 110;
 
 const useAppActive = () => {
   const [active, setActive] = useState(AppState.currentState === 'active');
@@ -211,7 +210,7 @@ export const HeroTopButton = React.forwardRef<
 );
 
 const Hero = memo(
-  ({isDrawerOpen, isVisible = true, externalControls = false, onOpenDrawer}: HeroProps) => {
+  ({isDrawerOpen, isVisible = true, externalControls = false, onOpenDrawer, posts = EMPTY_HEROES}: HeroProps) => {
     const colors = useM3Colors();
     const insets = useSafeAreaInsets();
     const [logoFailed, setLogoFailed] = useState(false);
@@ -221,7 +220,7 @@ const Hero = memo(
     const setAccent = useCopperHeroStore(state => state.setAccent);
     const heroActionsFocused = useRef(false);
     const [loadedImageUri, setLoadedImageUri] = useState('');
-    const [failedImageUri, setFailedImageUri] = useState('');
+    const [failedArtwork, setFailedArtwork] = useState<string[]>([]);
     const hamburgerRef = useRef<View>(null);
     const searchRef = useRef<View>(null);
     const watchNowRef = useRef<View>(null);
@@ -270,7 +269,7 @@ const Hero = memo(
     ]);
 
     const provider = useBrowsingProvider();
-    const heroes = useHeroStore(state => state.heroes);
+    const heroes = posts;
     const isFocused = useIsFocused();
     const appActive = useAppActive();
     const {
@@ -375,42 +374,13 @@ const Hero = memo(
       }
     };
 
-    const imageSource = useMemo(
-      () => ({
-        uri:
-          heroData?.background ||
-          heroData?.image ||
-          heroData?.poster ||
-          hero?.image ||
-          '',
-      }),
-      [hero?.image, heroData],
-    );
-    const imageUri = imageSource.uri;
-    // Posters and small images are shown blurred instead of stretched sharp.
-    // The image is drawn once its size is known, so it never jumps from sharp
-    // to blurred.
-    const {ready: artworkReady, posterLike, aspectRatio} = useArtworkShape(imageUri);
-    const {width: viewportWidth, height: viewportHeight} = useWindowDimensions();
-    // The title block waits for the same measurement, so it appears once at
-    // its final size instead of shrinking when poster mode kicks in.
-    const textReady = !imageUri || failedImageUri === imageUri || artworkReady;
-    // The poster fills the space between the top buttons and the title block.
-    // It is left out when that space is too small to show it well.
-    const [contentHeight, setContentHeight] = useState(0);
-    // Poster mode also uses a smaller logo and title to leave it more room.
-    const revaCard =
-      Platform.OS === 'android' && !isTV && externalControls;
-    const heroHeight = revaCard ? Math.min(530, Math.max(380, viewportHeight * 0.55)) : HERO_HEIGHT;
-    const posterTop = revaCard ? 14 : insets.top + 8;
-    const posterBottom = (readyLinks.length > 1 ? 44 : 20) + contentHeight + 10;
-    const posterSize = fitArtworkSize(aspectRatio ?? 2 / 3, (revaCard ? viewportWidth - 80 : viewportWidth - 48),
-      Math.max(0, heroHeight - posterTop - posterBottom));
-    const showPoster =
-      posterLike &&
-      failedImageUri !== imageUri &&
-      contentHeight > 0 &&
-      heroHeight - posterTop - posterBottom >= MIN_POSTER_HEIGHT;
+    // The same edge-to-edge surface is used for portrait and landscape art.
+    // Display the catalogue artwork immediately, without a size probe.
+    const imageUri = getImmersiveHeroArtwork(heroData, hero?.image, failedArtwork);
+    const imageSource = useMemo(() => ({uri: imageUri}), [imageUri]);
+    const {height: viewportHeight} = useWindowDimensions();
+    const mobileCinema = Platform.OS === 'android' && !isTV && externalControls;
+    const heroHeight = cinemaHeroHeight(mobileCinema, viewportHeight);
 
     useEffect(() => {
       setLogoFailed(false);
@@ -427,7 +397,7 @@ const Hero = memo(
         !isFocused ||
         !appActive
       ) return;
-      if (!imageUri || failedImageUri === imageUri) {
+      if (!imageUri) {
         setAccent();
         return;
       }
@@ -447,14 +417,13 @@ const Hero = memo(
       isDrawerOpen,
       isFocused,
       appActive,
-      failedImageUri,
       setAccent,
     ]);
     const genres = useMemo(
       // Poster mode keeps genres to one short row to leave the poster room.
       () =>
-        normalizeContentTags(heroData?.genre || heroData?.tags || []).slice(0, posterLike ? 2 : 3),
-      [heroData, posterLike],
+        normalizeContentTags(heroData?.genre || heroData?.tags || []).slice(0, 3),
+      [heroData],
     );
     const openDetails = useCallback(() => {
       if (!hero?.link) {
@@ -487,7 +456,7 @@ const Hero = memo(
       ? [0, 0.24, 0.56, 0.82, 1]
       : [0, 0.28, 0.7, 1];
     const watchNowColor = searchButtonColor || COPPER_HERO_ACCENT;
-    const editorial = revaCard || isTV;
+    const editorial = mobileCinema || isTV;
 
     return (
       <GestureDetector gesture={swipeGesture}>
@@ -499,31 +468,28 @@ const Hero = memo(
             marginHorizontal: 0,
           }}>
           <Animated.View style={[{position: 'absolute', inset: 0}, dragStyle]}>
-            {!imageUri || failedImageUri === imageUri ? (
+            {!imageUri ? (
               <View
                 style={{
                   flex: 1,
                   backgroundColor: colors.surfaceContainer,
                 }}
               />
-            ) : !artworkReady ? null : (
+            ) : (
               <Animated.View
-                key={`hero-image-${imageUri}-${posterLike ? 'blur' : 'sharp'}`}
-                entering={FadeIn.duration(350)}
-                exiting={FadeOut.duration(200)}
+                key={`hero-image-${imageUri}`}
+                entering={FadeIn.duration(180)}
                 style={{position: 'absolute', inset: 0}}>
                 <Image
                   source={imageSource}
                   onLoad={updateSearchButtonColor}
                   onError={() => {
-                    setFailedImageUri(imageUri);
+                    setFailedArtwork(previous => previous.includes(imageUri) ? previous : [...previous.slice(-31), imageUri]);
                   }}
                   resizeMode="cover"
                   resizeMethod="resize"
-                  blurRadius={posterLike ? 20 : 0}
                   style={{
                     flex: 1,
-                    opacity: posterLike ? 0.55 : 1,
                     width: '100%',
                   }}
                 />
@@ -536,52 +502,6 @@ const Hero = memo(
             locations={gradientLocations}
             style={{position: 'absolute', inset: 0}}
           />
-          {canSwipe && heroes[(activeIndex + 1) % heroes.length]?.image ? (
-            <View pointerEvents="none" style={{
-              position: 'absolute', right: -2, top: 18, bottom: 69, width: 14,
-              opacity: 0.65, borderWidth: 1, borderColor: watchNowColor, borderRadius: 7, overflow: 'hidden',
-            }}>
-              <Image source={{uri: heroes[(activeIndex + 1) % heroes.length].image}}
-                resizeMode="cover" resizeMethod="resize" style={{width: '100%', height: '100%'}} />
-            </View>
-          ) : null}
-          {showPoster ? (
-            // The sharp poster sits over its blurred copy, between the top
-            // buttons and the title block, never behind the text.
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                {
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  bottom: posterBottom,
-                  left: 0,
-                  position: 'absolute',
-                  right: 0,
-                  top: posterTop,
-                },
-                dragStyle,
-              ]}>
-              <Animated.View
-                key={`poster-${imageUri}`}
-                entering={FadeIn.duration(450)}
-                style={{
-                  width: posterSize.width,
-                  height: posterSize.height,
-                  borderRadius: revaCard ? 22 : 12,
-                  elevation: 12,
-                  overflow: 'hidden',
-                }}>
-                <Image
-                  source={imageSource}
-                  resizeMode="contain"
-                  resizeMethod="resize"
-                  style={{height: '100%', width: '100%'}}
-                />
-              </Animated.View>
-            </Animated.View>
-          ) : null}
-
           {!externalControls && <TVFocusGuide
             trapFocusUp={true}
             style={{
@@ -626,7 +546,6 @@ const Hero = memo(
 
           <Animated.View
             entering={FadeInDown.duration(250)}
-            onLayout={event => setContentHeight(event.nativeEvent.layout.height)}
             style={{
               alignItems: editorial ? 'flex-start' : 'center',
               bottom: readyLinks.length > 1 ? 44 : 20,
@@ -634,7 +553,7 @@ const Hero = memo(
               position: 'absolute',
               right: 20,
             }}>
-            {textReady && (heroData?.title || hero?.title) ? (
+            {(heroData?.title || hero?.title) ? (
               <Animated.View key={hero?.link || 'empty'} entering={FadeIn.duration(260)}
                 style={{alignItems: editorial ? 'flex-start' : 'center', width: '100%'}}>
                 <AppText role="labelSmallEmphasized" style={{color: watchNowColor, letterSpacing: 3, marginBottom: 6}}>
@@ -649,10 +568,10 @@ const Hero = memo(
                     role="headlineLargeEmphasized"
                     style={{
                       color: isLight ? colors.onBackground : IVORY,
-                      fontSize: posterLike ? 27 : isTV ? 42 : 39,
+                      fontSize: isTV ? 42 : 39,
                       fontWeight: '900',
                       letterSpacing: -0.75,
-                      lineHeight: posterLike ? 33 : 44,
+                      lineHeight: 44,
                       maxWidth: isTV ? '62%' : '93%',
                       textAlign: editorial ? 'left' : 'center',
                       textTransform: editorial ? 'uppercase' : 'none',

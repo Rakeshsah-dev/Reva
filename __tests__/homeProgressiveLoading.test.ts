@@ -31,7 +31,7 @@ it('keeps incomplete cached rows loading while resuming them', async () => {
   expect(publish.mock.calls[1][0][0].Posts).toHaveLength(1);
 });
 
-it('publishes fast rows before a slow category and keeps only two categories in flight', async () => {
+it('publishes fast rows before a slow category and keeps only three categories in flight', async () => {
   const pending = new Map<string, (posts: Post[]) => void>();
   (providerManager.getPosts as jest.Mock).mockImplementation(
     ({filter}) => new Promise(resolve => pending.set(filter, resolve)),
@@ -43,20 +43,20 @@ it('publishes fast rows before a slow category and keeps only two categories in 
       latest = data;
     },
   });
-  expect(pending.size).toBe(2);
+  expect(pending.size).toBe(3);
   pending.get('0')!([{title: 'First', link: 'first', image: 'image'} as Post]);
   pending.delete('0');
   await flush();
   expect(latest[0].Posts[0].title).toBe('First');
   expect(latest[7].isLoading).toBe(true);
-  expect(pending.size).toBe(2);
+  expect(pending.size).toBe(3);
   expect(providerManager.getCatalog).not.toHaveBeenCalled();
   while (pending.size) {
     const [filter, resolve] = pending.entries().next().value!;
     pending.delete(filter);
     resolve([{title: filter, link: filter, image: 'image'} as Post]);
     await flush();
-    expect(pending.size).toBeLessThanOrEqual(2);
+    expect(pending.size).toBeLessThanOrEqual(3);
   }
   expect(await loading).toHaveLength(8);
   expect(latest.every(row => !row.isLoading)).toBe(true);
@@ -77,6 +77,6 @@ it('does not start or publish further categories after switching away', async ()
   controller.abort();
   resolves.forEach(resolve => resolve([]));
   await outcome;
-  expect(providerManager.getPosts).toHaveBeenCalledTimes(2);
+  expect(providerManager.getPosts).toHaveBeenCalledTimes(3);
   expect(publish).toHaveBeenCalledTimes(1);
 });

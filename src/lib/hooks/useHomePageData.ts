@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Image} from 'react-native';
 import {scheduleWhenIdle} from '../performance/idleWork';
 import {throwIfProviderAborted} from '../sandbox/abort';
@@ -8,12 +8,19 @@ import {Content} from '../zustand/contentStore';
 import {cacheStorage} from '../storage';
 import {deduplicatePosts} from '../providers/deduplicatePosts';
 import type {Post} from '../providers/types';
+import {readHomeCache, encodeHomeCache, HOME_FRESH_MS} from './homeCache';
 
+// Progressive loading keeps unchanged rows by reference. Avoid re-deduplicating
+// the whole catalogue every time one more row completes.
+const normalizedRows = new WeakMap<HomePageData, HomePageData>();
 const normalizeHomePosts = (data: HomePageData[]) =>
-  data.map(category => ({
-    ...category,
-    Posts: deduplicatePosts(category.Posts || []),
-  }));
+  data.map(category => {
+    const cached = normalizedRows.get(category);
+    if (cached) return cached;
+    const normalized = {...category, Posts: deduplicatePosts(category.Posts || [])};
+    normalizedRows.set(category, normalized);
+    return normalized;
+  });
 
 interface UseHomePageDataOptions {
   provider: Content['provider'];
@@ -33,6 +40,7 @@ export const useHomePageData = ({
   ];
   const cacheKey = 'homeData:' + JSON.stringify(scope);
   const queryKey = ['homePageData', ...scope];
+  const saved = useMemo(() => readHomeCache(cacheStorage.getString(cacheKey)), [cacheKey]);
   const catalogOptions = {
     queryKey: ['homeCatalog', ...scope],
     queryFn: async ({signal}: {signal: AbortSignal}) => {
@@ -48,6 +56,8 @@ export const useHomePageData = ({
   const catalogQuery = useQuery({
     ...catalogOptions,
     enabled: enabled && !!provider.value,
+    initialData: () => saved?.savedAt ? saved.rows.map(({title, filter}) => ({title, filter})) : undefined,
+    initialDataUpdatedAt: () => saved?.savedAt ?? 0,
   });
   const query = useQuery<HomePageData[], Error>({
     queryKey,
@@ -67,39 +77,31 @@ export const useHomePageData = ({
       });
     },
     enabled: enabled && !!provider.value,
-    staleTime: 60 * 1000,
+    staleTime: HOME_FRESH_MS,
     gcTime: 60 * 60 * 1000,
     retry: (count, error) => error.name !== 'AbortError' && count < 2,
-    initialData: () => {
-      const stored = cacheStorage.getString(cacheKey);
-      if (!stored) return undefined;
-      try {
-        return JSON.parse(stored);
-      } catch {
-        return undefined;
-      }
-    },
-    initialDataUpdatedAt: 0,
+    initialData: () => saved?.rows,
+    initialDataUpdatedAt: () => saved?.savedAt ?? 0,
     refetchOnWindowFocus: false,
   });
   useEffect(() => {
-    if (
-      !query.data?.length ||
-      query.isFetching ||
-      query.data.some(row => row.isLoading)
-    )
-      return;
+    const rows = query.data;
+    if (!rows?.some(row => row.Posts?.length)) return;
+    // Retain useful partial results as well: interrupted loads resume instead
+    // of returning to a blank catalogue after an app restart.
+    const savedAt = !query.isFetching && !query.isError &&
+      rows.every(row => !row.isLoading && !row.error) ? query.dataUpdatedAt : 0;
     const task = scheduleWhenIdle(() =>
-      cacheStorage.setString(cacheKey, JSON.stringify(query.data)),
+      cacheStorage.setString(cacheKey, encodeHomeCache(rows, savedAt)),
     );
     return task;
-  }, [cacheKey, query.data, query.isFetching]);
+  }, [cacheKey, query.data, query.isFetching, query.isError, query.dataUpdatedAt]);
   return {...query, catalog: catalogQuery.data ?? []};
 };
 
 export const HERO_COUNT = 4;
 // Extra wait after interactions settle before the other heroes load.
-const HERO_PREFETCH_DELAY_MS = 1000;
+const HERO_PREFETCH_DELAY_MS = 300;
 // Prefetched hero details stay fresh this long, so rotating back does not refetch.
 const HERO_PREFETCH_STALE_MS = 10 * 60 * 1000;
 
@@ -136,13 +138,16 @@ export const getRandomHeroPosts = (
   const cached = (heroSelectionCache.get(cacheKey) || [])
     .map(link => pool.get(link))
     .filter((post): post is Post => !!post);
-  if (cached.length > 0) {
-    return cached;
-  }
-
-  const links = shuffle(Array.from(pool.keys())).slice(0, HERO_COUNT);
-  heroSelectionCache.set(cacheKey, links);
-  return links.map(link => pool.get(link)!);
+  const kept = new Set(cached.map(post => post.link));
+  const remaining = Array.from(pool.values()).filter(post => !kept.has(post.link));
+  // Prefer titles with artwork but don't exclude content lacking an image.
+  const additions = [
+    ...shuffle(remaining.filter(post => !!post.image)),
+    ...shuffle(remaining.filter(post => !post.image)),
+  ].slice(0, HERO_COUNT - cached.length);
+  const result = [...cached, ...additions];
+  heroSelectionCache.set(cacheKey, result.map(post => post.link));
+  return result;
 };
 
 // Function to clear hero cache when explicitly refreshing
@@ -264,9 +269,6 @@ const prefetchHeroMetadata = async (
       staleTime: HERO_PREFETCH_STALE_MS,
       retry: 1,
     });
-    // Measure the artwork too, so the hero shows at its final layout at once.
-    const data: any = queryClient.getQueryData(queryKey);
-    prefetchArtworkShape(data?.background || data?.image || data?.poster);
     return true;
   } catch {
     return queryClient.getQueryData(queryKey) !== undefined;
@@ -359,7 +361,7 @@ export const useHeroRotation = (
 
   useEffect(() => {
     setIndex(0);
-  }, [linksKey, firstLink, providerValue]);
+  }, [firstLink, providerValue]);
 
   useEffect(() => {
     if (paused || !firstDone || posts.length < 2) {

@@ -12,6 +12,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
@@ -27,8 +28,8 @@ import Animated, {useAnimatedStyle, useSharedValue, withTiming} from 'react-nati
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import HomeProviderSearch from '../../components/HomeProviderSearch';
 import HeroOptimized, {HeroTopButton} from '../../components/Hero';
+import {cinemaHeroHeight} from '../../lib/immersiveHeroArtwork';
 import useContentStore from '../../lib/zustand/contentStore';
-import useHeroStore from '../../lib/zustand/herostore';
 import {syncFromSharedFolder} from '../../lib/sync/syncService';
 import {
   useHomePageData,
@@ -97,6 +98,8 @@ const Home = ({navigation}: Props) => {
   const pinned = Platform.OS === 'ios' && !isTV;
   const revaMobile = Platform.OS === 'android' && !isTV;
   const {top} = useSafeAreaInsets();
+  const {height: viewportHeight} = useWindowDimensions();
+  const heroVisibilityLimit = cinemaHeroHeight(revaMobile, viewportHeight) + (revaMobile ? top + 64 : 0);
   const [searchOpen, setSearchOpen] = useState(false);
   const showMenu = useNavigationPreferencesStore(state => state.showHamburgerMenu ?? true);
   const underlap = useSharedValue(0);
@@ -184,7 +187,6 @@ const Home = ({navigation}: Props) => {
   );
   const installedProviders = useVisibleInstalledProviders();
   const hasInstalledProviders = useContentStore(state => state.installedProviders.length > 0);
-  const setHeroes = useHeroStore(state => state.setHeroes);
 
   // React Query for home page data with better error handling
   const {
@@ -225,8 +227,8 @@ const Home = ({navigation}: Props) => {
     }
     setStatusBarScrimVisible(offsetY > 12);
     setIsAtTop(offsetY <= 0);
-    setHeroVisible(offsetY < 410);
-  }, [pinned, underlap, overscrollPull]);
+    setHeroVisible(offsetY < heroVisibilityLimit);
+  }, [pinned, underlap, overscrollPull, heroVisibilityLimit]);
 
   // Heroes are kept per provider, so a refetch does not pick new ones.
   const heroPosts = useMemo(() => {
@@ -235,9 +237,8 @@ const Home = ({navigation}: Props) => {
   }, [homeData, provider?.value, refreshCount]);
 
   React.useEffect(() => {
-    setHeroes(heroPosts);
     if (!heroPosts.length) setAccent();
-  }, [heroPosts, setAccent, setHeroes]);
+  }, [heroPosts, setAccent]);
 
   useFocusEffect(
     useCallback(() => {
@@ -505,6 +506,7 @@ const Home = ({navigation}: Props) => {
                     </View>
                   )}
                   <HeroOptimized
+                    posts={heroPosts}
                     externalControls={pinned || revaMobile}
                     isDrawerOpen={wheelOpen || drawerSceneActive}
                     isVisible={heroVisible && !searchOpen}

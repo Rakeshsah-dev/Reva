@@ -12,9 +12,19 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: arm64
+            architectures: arm64-v8a
+          - variant: universal
+            architectures: armeabi-v7a,arm64-v8a
     env:
       APP_VARIANT: standalone
       CI: 'true'
+      REVA_ARCHITECTURES: ${{ matrix.architectures }}
+      REVA_APK_VARIANT: ${{ matrix.variant }}
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
       PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
     steps:
@@ -45,7 +55,7 @@ jobs:
       - name: Check TypeScript and focused regressions
         run: |
           npx tsc --noEmit
-          npm test -- --runInBand --testTimeout=30000 offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage bulkProviderInstall
+          npm test -- --runInBand --testTimeout=30000 offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage bulkProviderInstall immersiveHeroArtwork homeProgressiveLoading homeQueryCancellation heroMetadataStaleTime stagedHomeRows
           npm test -- --runInBand --testTimeout=30000 --runTestsByPath __tests__/Extensions.test.tsx --testNamePattern='bulk installs selected providers'
       - uses: ./.github/actions/ffmpeg-armv7
       - name: Generate standalone native project
@@ -68,6 +78,7 @@ jobs:
           ./gradlew --no-daemon --console=plain --max-workers=2 \
             '-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' \
             :app:assembleRelease \
+            -PreactNativeArchitectures="$REVA_ARCHITECTURES" \
             -Pandroid.injected.signing.store.file="$MYAPP_UPLOAD_STORE_FILE" \
             -Pandroid.injected.signing.store.password="$MYAPP_UPLOAD_STORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$MYAPP_UPLOAD_KEY_ALIAS" \
@@ -158,18 +169,23 @@ jobs:
             echo "Permanent signature verified successfully"
 
             echo "Checking FFmpeg libraries"
-            python3 scripts/check-ffmpeg-abis.py "$apk" || fail "FFmpeg ABI check failed"
+            if [[ "$REVA_APK_VARIANT" == arm64 ]]; then
+              python3 scripts/check-ffmpeg-abis.py "$apk" --abis arm64-v8a || fail "FFmpeg ABI check failed"
+              if grep -q "^lib/armeabi-v7a/" "$RUNNER_TEMP/reva-apk-entries.txt"; then fail "ARM64 build still contains ARMv7 libraries"; fi
+            else
+              python3 scripts/check-ffmpeg-abis.py "$apk" || fail "FFmpeg ABI check failed"
+            fi
 
             version=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
-            [[ "$version" -ge 232 ]] || fail "Version code will not upgrade existing builds"
-            cp "$apk" "apks/Reva-Copper-Cinema.apk"
+            [[ "$version" -ge 233 ]] || fail "Version code will not upgrade existing builds"
+            cp "$apk" "apks/Reva-Copper-Cinema-5.8.2-$REVA_APK_VARIANT.apk"
             echo "APK verification PASSED"
           done
 
           test -n "$(find apks -name '*.apk' -print -quit)" || fail "No verified APK available"
       - uses: actions/upload-artifact@v4
         with:
-          name: Reva-Copper-Cinema-Candidate
+          name: Reva-Copper-Cinema-Candidate-${{ matrix.variant }}
           path: apks/*.apk
           if-no-files-found: error
       - name: Remove signing material
