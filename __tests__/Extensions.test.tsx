@@ -204,6 +204,11 @@ jest.mock('../src/lib/storage', () => ({
   },
 }));
 
+jest.mock('../src/screens/settings/components/ProviderSettingsModal', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
 jest.mock('../src/screens/settings/components/ProviderSourceManager', () => ({
   __esModule: true,
   default: () => null,
