@@ -46,7 +46,7 @@ jobs:
         run: |
           npx tsc --noEmit
           npm test -- --runInBand --testTimeout=30000 offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage bulkProviderInstall
-          npm test -- --runInBand --testTimeout=30000 Extensions --testNamePattern='bulk installs selected providers'
+          npm test -- --runInBand --testTimeout=30000 --runTestsByPath __tests__/Extensions.test.tsx --testNamePattern='bulk installs selected providers'
       - uses: ./.github/actions/ffmpeg-armv7
       - name: Generate standalone native project
         run: |

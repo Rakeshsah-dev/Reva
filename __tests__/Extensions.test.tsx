@@ -68,6 +68,7 @@ jest.mock('react-native-markdown-display', () => {
     __esModule: true,
     default: ({children}: {children: React.ReactNode}) =>
       React.createElement(Text, null, children),
+    MarkdownIt: () => ({}),
   };
 });
 
