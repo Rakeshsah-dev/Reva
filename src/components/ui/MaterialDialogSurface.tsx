@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import {useM3Colors, useM3HostTheme} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
-import LiquidGlass from '../glass/LiquidGlass';
+import GlassReflection from './GlassReflection';
+import {isLightHex} from '../../theme/seeds';
 
 interface MaterialDialogSurfaceProps {
   visible: boolean;
@@ -71,7 +72,6 @@ const MaterialDialogSurface = ({
               onPress={onDismiss}
             />
           )}
-          <LiquidGlass variant="strong" intensity={32} radius={26} style={{maxWidth:480,width:'90%'}} contentStyle={{flex:1}}>
           <TVFocusGuideView
             ref={dialogFocusRef}
             autoFocus
@@ -81,10 +81,10 @@ const MaterialDialogSurface = ({
             trapFocusRight
             style={[
               {
-                backgroundColor: 'rgba(16,13,38,0.35)',
+                backgroundColor: colors.surfaceContainerHigh,
                 borderRadius: 24,
                 maxWidth: 480,
-                width: '100%',
+                width: '90%',
                 overflow: 'hidden',
                 padding: 24,
                 borderWidth: 1,
@@ -95,7 +95,6 @@ const MaterialDialogSurface = ({
             ]}>
             {children}
           </TVFocusGuideView>
-          </LiquidGlass>
         </View>
       </Modal>
     );
@@ -113,9 +112,23 @@ const MaterialDialogSurface = ({
             }
           }}>
           <RNHostView matchContents>
-            <LiquidGlass variant="strong" intensity={32} radius={28} style={[{maxWidth:420,width:340},style]} contentStyle={{padding:24}}>
+            <View
+              style={[
+                {
+                  backgroundColor: colors.surfaceContainerHigh,
+                  borderRadius: 32,
+                  borderWidth: StyleSheet.hairlineWidth,
+                  borderColor: colors.outlineVariant,
+                  maxWidth: 420,
+                  overflow: 'hidden',
+                  padding: 24,
+                  width: 340,
+                },
+                style,
+              ]}>
+              <GlassReflection light={isLightHex(colors.background)} corners={{borderRadius: 32}} />
               {children}
-            </LiquidGlass>
+            </View>
           </RNHostView>
         </BasicAlertDialog>
       </Host>

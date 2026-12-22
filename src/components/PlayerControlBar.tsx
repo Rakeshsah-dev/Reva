@@ -1,3 +1,5 @@
+import {COPPER_PLAYER} from '../theme/copperPlayer';
+import GlassReflection from './ui/GlassReflection';
 import {topControlPillStyle} from '../lib/player/topControlPillStyle';
 import React, {useCallback} from 'react';
 import {
@@ -102,6 +104,7 @@ type Props = {
   top?: boolean;
   compact?: boolean;
   appearance?: PlayerControlStyle;
+  copperCinema?: boolean;
   onEdit: () => void;
   getTVFocusProps: (id: string) => {style?: StyleProp<ViewStyle>};
   nextFocusDown?: number;
@@ -114,6 +117,7 @@ export default function PlayerControlBar({
   controls,
   top,
   compact,
+  copperCinema = false,
   appearance = defaultPlayerControlStyle(),
   onEdit,
   getTVFocusProps,
@@ -148,6 +152,7 @@ export default function PlayerControlBar({
         style={[
           focusProps.style,
           top && {...topControlPillStyle(appearance.scale), width: 24 * appearance.scale + 8},
+          copperCinema && {borderRadius: 5 * appearance.scale},
           !top && {
             minHeight: Math.max(44, 44 * appearance.scale),
             flexShrink: 0,
@@ -158,12 +163,13 @@ export default function PlayerControlBar({
             ? 'p-2 items-center justify-center rounded-full'
             : 'flex-row items-center justify-center gap-1.5 px-1.5 py-1'
         }>
-        <PlayerControlIcon control={control} size={24 * appearance.scale} />
+        <PlayerControlIcon control={control} size={24 * appearance.scale}
+          color={copperCinema ? COPPER_PLAYER.ivory : undefined} />
         {!top && appearance.labels !== 'hidden' && (
           <Text
             numberOfLines={1}
             style={{
-              color: PLAYER_CONTROL_COLOR,
+              color: copperCinema ? COPPER_PLAYER.ivory : PLAYER_CONTROL_COLOR,
               fontSize: 12 * appearance.scale,
               fontWeight: '500',
               flexShrink: 0,
@@ -177,15 +183,23 @@ export default function PlayerControlBar({
     );
   });
   const backgroundStyle = {
-    backgroundColor: `rgba(0,0,0,${appearance.backgroundOpacity})`,
+    backgroundColor: copperCinema
+      ? `rgba(23,23,24,${appearance.backgroundOpacity})`
+      : `rgba(0,0,0,${appearance.backgroundOpacity})`,
     overflow: 'hidden' as const,
-    borderRadius: 28 * appearance.scale,
+    borderRadius: (copperCinema ? 6 : 28) * appearance.scale,
+    borderWidth:
+      !isTV && appearance.backgroundOpacity > 0
+        ? 1
+        : 0,
+    borderColor: copperCinema ? COPPER_PLAYER.edge : 'rgba(255,255,255,0.18)',
   };
   if (top)
     return (
       <View testID="player-top-control-row" collapsable={false}
         style={[{flexDirection: 'row', alignItems: 'center', gap: 20 * appearance.scale, paddingHorizontal: BOTTOM_EDGE_PADDING}, backgroundStyle,
-          {height: 40 * appearance.scale, borderRadius: 20 * appearance.scale}, isTV && {overflow: 'visible'}]}>
+          {height: 40 * appearance.scale, borderRadius: (copperCinema ? 6 : 20) * appearance.scale}, isTV && {overflow: 'visible'}]}>
+        {!copperCinema && !isTV && appearance.backgroundOpacity > 0 && <GlassReflection light={false} corners={{borderRadius: 20 * appearance.scale}} />}
         {children}
       </View>
     );
@@ -193,6 +207,7 @@ export default function PlayerControlBar({
     <View
       testID="player-control-row-background"
       style={[backgroundStyle, compact ? {maxWidth: '100%'} : {width: '100%'}]}>
+      {!copperCinema && !isTV && appearance.backgroundOpacity > 0 && <GlassReflection light={false} corners={{borderRadius: 28 * appearance.scale}} />}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

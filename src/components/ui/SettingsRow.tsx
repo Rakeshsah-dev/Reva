@@ -1,7 +1,7 @@
 import {SettingsSearchAnchor} from './SettingsSearchTarget';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {ReactNode} from 'react';
-import {findNodeHandle, Platform, Pressable, View} from 'react-native';
+import {findNodeHandle, Platform, Pressable, StyleSheet, View} from 'react-native';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
 import {TVFocusable} from '../tv';
@@ -45,29 +45,29 @@ const SettingsRowContent = ({
 }: SettingsRowContentProps) => (
   <SettingsSearchAnchor label={title}>
     <View
-      className="min-h-16 flex-row items-center px-4 py-3"
+      className="min-h-16 flex-row items-center px-3.5 py-3"
       style={{
         backgroundColor: isFocused
           ? colors.surfaceContainerHighest
           : 'transparent',
-        borderRadius: isFocused ? 12 : 0,
+        borderRadius: isFocused ? 5 : 0,
         borderBottomColor: divider ? colors.outlineVariant : 'transparent',
-        borderBottomWidth: divider ? 1 : 0,
+        borderBottomWidth: divider ? StyleSheet.hairlineWidth : 0,
       }}>
       {icon ? (
         <View
-          className="mr-4 h-10 w-10 items-center justify-center rounded-full"
-          style={{backgroundColor: colors.secondaryContainer}}>
+          className="mr-3.5 h-9 w-9 items-center justify-center"
+          style={{borderRadius: 4, borderColor: colors.outlineVariant, borderWidth: StyleSheet.hairlineWidth, backgroundColor: colors.surfaceContainerHigh}}>
           <MaterialCommunityIcons
             name={icon}
             size={21}
-            color={colors.onSecondaryContainer}
+            color={colors.primary}
             pointerEvents="none"
           />
         </View>
       ) : null}
       <View className="mr-3 flex-1">
-        <AppText role="bodyLarge" className="text-m3-on-surface">
+        <AppText role="bodyLargeEmphasized" className="text-m3-on-surface">
           {title}
         </AppText>
         {description ? (
@@ -82,8 +82,8 @@ const SettingsRowContent = ({
         (showChevron ? (
           <MaterialCommunityIcons
             name="chevron-right"
-            size={22}
-            color={colors.onSurfaceVariant}
+            size={20}
+            color={colors.primary}
             pointerEvents="none"
           />
         ) : null)}
@@ -151,7 +151,7 @@ const TVSettingsRow = React.forwardRef<View, SettingsRowProps>(({
       hasTVPreferredFocus={hasTVPreferredFocus}
       nextFocusRight={rowHandle}
       focusScale={1.02}
-      borderRadius={12}
+      borderRadius={5}
       accessibilityRole="button"
       accessibilityLabel={title}
       style={{width: '100%'}}>

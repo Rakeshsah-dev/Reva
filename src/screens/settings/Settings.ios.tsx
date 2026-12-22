@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   Keyboard,
@@ -34,7 +35,6 @@ import useThemeStore from '../../lib/zustand/themeStore';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {SettingsStackParamList, TabStackParamList} from '../../App';
 import DnsPreference from './components/DnsPreference';
-import GitHubStarButton from './components/GitHubStarButton';
 import {searchSettings} from './settingsSearch';
 
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Settings'>;
@@ -127,11 +127,9 @@ const Settings = ({navigation}: Props) => {
           flexGrow: 1,
         }}>
         <View style={{paddingHorizontal: 16, paddingTop: 4}}>
-          <AppText
-            role="headlineLargeEmphasized"
-            style={{color: colors.onBackground, marginBottom: 14}}>
-            Settings
-          </AppText>
+          <View style={{marginBottom: 22}}>
+            <CopperSettingsHeading index="05" label="CONTROL ROOM" title="Settings" description="Set up your Reva experience" />
+          </View>
 
           <View style={{marginBottom: 18}}>
             <SearchField
@@ -406,11 +404,12 @@ const Settings = ({navigation}: Props) => {
 
               <SettingsSection title="Reva">
                 <SettingsRow
-                  title="Developer"
-                  description="Rakesh Sah"
-                  icon="account-circle-outline"
+                  title="Diagnostics and licenses"
+                  description="Version and app details"
+                  icon="information-outline"
+                  onPress={() => navigation.navigate('About')}
                 />
-                <GitHubStarButton primary={colors.primary} />
+                <SettingsRow title="Developer: Rakesh Sah" description="Reva by Rakesh" icon="code-tags" divider={false} />
               </SettingsSection>
             </>
           )}

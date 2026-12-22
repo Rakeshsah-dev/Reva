@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import ExternalAppPreference from './components/ExternalAppPreference';
 import DropdownField from '../../components/ui/DropdownField';
 import {getPlayerControlStyleRows} from '../../components/PlayerControlStyleEditor';
@@ -121,7 +122,7 @@ export default function PlayerSettings({navigation}: Props) {
               accessibilityLabel="Go back"
               accessibilityRole="button"
               onPress={() => navigation.goBack()}
-              borderRadius={22}
+              borderRadius={5}
               style={{
                 alignItems: 'center',
                 height: 44,
@@ -135,11 +136,9 @@ export default function PlayerSettings({navigation}: Props) {
                 color={colors.onBackground}
               />
             </TVFocusable>
-            <AppText
-              role="headlineLargeEmphasized"
-              className="text-m3-on-background">
-              Player settings
-            </AppText>
+            <View style={{flex: 1}}>
+              <CopperSettingsHeading index="02" label="CONTROL ROOM" title="Player settings" />
+            </View>
           </View>
           <AppText
             role="bodyLarge"
@@ -164,7 +163,7 @@ export default function PlayerSettings({navigation}: Props) {
             {supportsVideoIntents && (
               <SettingsSwitchRow
                 title="Open videos from other apps"
-                description="Show Reva in Android’s Open with and video sharing options"
+                description="Show Vega in Android’s Open with and video sharing options"
                 value={openVideosFromOtherApps}
                 onValueChange={async next => {
                   if (updatingVideoIntents.current) return;

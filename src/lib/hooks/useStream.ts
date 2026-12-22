@@ -18,6 +18,7 @@ import useDownloadsStore, {
 } from '../zustand/downloadsStore';
 import { TextTrackType } from 'react-native-video';
 import { downloadOutputExists } from '../downloadDestination';
+import {isSavedDownloadPath} from '../player/downloadedPlayback';
 import {guardWafPrompts} from '../services/wafSession';
 
 interface UseStreamOptions {
@@ -324,6 +325,8 @@ export const getCompletedDownloadPathSync = (
   params: any,
 ): string | null => {
   if (!episode) return null;
+  // Downloads must not consult a different entry or the original source URL.
+  if (params?.offlineOnly) return isSavedDownloadPath(episode.link) ? episode.link : null;
   if (isLocalPath(episode.link)) return episode.link;
   if (isLocalPath(episode.filePath)) return episode.filePath;
   if (params?.directUrl && isLocalPath(params.directUrl)) {
@@ -473,7 +476,7 @@ export const getStreamQueryKey = (
   routeParams: any,
   provider: string,
 ) => [
-  'stream',
+  routeParams?.offlineOnly ? 'offline-download' : 'stream',
   episode?.id || episode?.link || episode?.title,
   routeParams?.type,
   provider,
@@ -526,6 +529,15 @@ export const fetchStreamList = async ({
   signal,
   canPromptWaf,
 }: StreamListRequest): Promise<Stream[]> => {
+  if (routeParams?.offlineOnly) {
+    const path = getCompletedDownloadPathSync(episode, routeParams);
+    if (path && !isLocalFailed() && await downloadOutputExists(path)) {
+      const stream: Stream = {server: 'Downloaded', link: path, type: 'local'};
+      onLocalStream?.(stream);
+      return [stream];
+    }
+    throw new Error('Downloaded file not found or unavailable on this device');
+  }
   if (!episode?.link && !episode?.id && !episode?.title) {
     return [];
   }
@@ -654,7 +666,7 @@ export const useStream = ({
     const path = getCompletedDownloadPathSync(activeEpisode, routeParams);
     return externalVideoStream(routeParams) || (path
       ? { server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.localContent ? 'local' : 'mp4' }
-      : getInitialStream(activeEpisode, routeParams) || { server: '', link: '', type: '' });
+      : (!routeParams?.offlineOnly && getInitialStream(activeEpisode, routeParams)) || { server: '', link: '', type: '' });
   });
   const [externalSubs, setExternalSubs] = useState<any[]>([]);
 
@@ -680,7 +692,7 @@ export const useStream = ({
     setSelectedStream(
       externalVideoStream(routeParams) || (path
         ? { server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.localContent ? 'local' : 'mp4' }
-        : getInitialStream(activeEpisode, routeParams) || { server: '', link: '', type: '' }),
+        : (!routeParams?.offlineOnly && getInitialStream(activeEpisode, routeParams)) || { server: '', link: '', type: '' }),
     );
   }, [activeEpisode, activeEpisodeKey, routeParams]);
 
@@ -693,7 +705,7 @@ export const useStream = ({
       : undefined;
   }, [activeEpisode, routeParams]);
 
-  const initialStream = getInitialStream(activeEpisode, routeParams);
+  const initialStream = routeParams?.offlineOnly ? undefined : getInitialStream(activeEpisode, routeParams);
   const initialStreams = useMemo(
     () => localPlaceholder || (initialStream ? [initialStream] : undefined),
     [localPlaceholder, initialStream],
@@ -727,6 +739,7 @@ export const useStream = ({
     enabled:
       enabled &&
       !routeParams?.localContent &&
+      !routeParams?.offlineOnly &&
       (!localPlaceholder || localPlaybackReady || localFailed) &&
       Boolean(
         activeEpisode?.link || activeEpisode?.id || activeEpisode?.title,
@@ -839,7 +852,7 @@ export const useStream = ({
   }, [error, isPlayingLocal]);
 
   const switchToNextStream = () => {
-    if (routeParams?.localContent) return false;
+    if (routeParams?.localContent || routeParams?.offlineOnly) return false;
     const failedDownload = isLocalPath(selectedStream?.link) ||
       selectedStream?.link === initialStreamLink;
     if (failedDownload && !localFailedRef.current) {

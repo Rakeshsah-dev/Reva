@@ -120,6 +120,11 @@ jest.mock('../src/components/media-console/components/Gestures', () => {
     ReactMod.createElement('MockGestures', props);
 });
 
+jest.mock('../src/components/player/TwinReelsBuffering', () => {
+  const ReactMod = require('react');
+  return {__esModule: true, default: (props: object) => ReactMod.createElement('MockTwinReels', props)};
+});
+
 jest.mock('../src/components/media-console/components/Loader', () => {
   const ReactMod = require('react');
   return {
@@ -264,6 +269,22 @@ describe('VideoPlayer playback state sync', () => {
     };
     return {tree, video, gestures, load};
   };
+
+  it('routes native buffering to Twin Reels without changing paused state in Copper Cinema', () => {
+    const {tree, video, load} = mountPlayer({copperCinema: true, copperStatusVisible: true, hideAllControlls: true, showControls: false});
+    const reels = () => tree.root.findAllByType('MockTwinReels' as any);
+    try {
+      load();
+      expect(reels()).toHaveLength(0);
+      act(() => {video().props.onBuffer({isBuffering: true});});
+      expect(reels()[0].props).toMatchObject({active: true, label: 'Buffering…'});
+      expect(video().props.paused).toBe(false);
+      act(() => {video().props.onBuffer({isBuffering: false});});
+      expect(reels()).toHaveLength(0);
+    } finally {
+      act(() => tree.unmount());
+    }
+  });
 
   it('stays playing when ExoPlayer emits playbackRate=0 right before onBuffer(true)', () => {
     const {tree, video, load} = mountPlayer();

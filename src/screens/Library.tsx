@@ -1,3 +1,4 @@
+import CinemaHeading from './components/CinemaHeading';
 import {scheduleWhenIdle} from '../lib/performance/idleWork';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
@@ -421,16 +422,16 @@ const Library = () => {
                 : undefined
             }
             nextFocusDown={firstCardNode ?? undefined}
-            borderRadius={18}
+            borderRadius={4}
             focusScale={1.06}
             focusBorderColor={focusBorderColor}
             style={{
               alignItems: 'center',
               backgroundColor: selected
-                ? 'rgba(0,229,255,0.16)'
-                : 'rgba(255,255,255,0.055)',
-              borderColor: selected ? 'rgba(0,229,255,0.48)' : 'rgba(255,255,255,0.14)',
-              borderRadius: 18,
+                ? colors.primary
+                : colors.surfaceContainerLow,
+              borderColor: selected ? colors.primary : colors.outlineVariant,
+              borderRadius: 4,
               borderWidth: 1,
               flexDirection: 'row',
               gap: 7,
@@ -444,7 +445,7 @@ const Library = () => {
               size={isTV ? 19 : 17}
               glyphColor={
                 chip.color ||
-                (selected ? colors.onSecondaryContainer : colors.primary)
+                (selected ? colors.onPrimary : colors.primary)
               }
             />
             <AppText
@@ -452,7 +453,7 @@ const Library = () => {
               numberOfLines={1}
               style={{
                 color: selected
-                  ? colors.onSecondaryContainer
+                  ? colors.onPrimary
                   : colors.onSurface,
                 maxWidth: 160,
               }}>
@@ -462,7 +463,7 @@ const Library = () => {
               role="labelMedium"
               style={{
                 color: selected
-                  ? colors.onSecondaryContainer
+                  ? colors.onPrimary
                   : colors.onSurfaceVariant,
                 opacity: 0.8,
               }}>
@@ -476,13 +477,13 @@ const Library = () => {
         accessibilityLabel="New category"
         onPress={() => setEditor({visible: true})}
         nextFocusDown={firstCardNode ?? undefined}
-        borderRadius={18}
+        borderRadius={4}
         focusScale={1.06}
         focusBorderColor={focusBorderColor}
         style={{
           alignItems: 'center',
           borderColor: colors.outlineVariant,
-          borderRadius: 18,
+          borderRadius: 4,
           borderStyle: 'dashed',
           borderWidth: 1.5,
           flexDirection: 'row',
@@ -507,6 +508,7 @@ const Library = () => {
         title={item.title}
         poster={item.poster}
         width={itemWidth}
+        borderRadius={6}
         selected={selectedLinks.has(item.link)}
         selectionMode={isSelectionMode}
         hasTVPreferredFocus={
@@ -551,7 +553,7 @@ const Library = () => {
         <View
           style={{
             alignItems: 'center',
-            backgroundColor: 'rgba(14,12,32,0.82)',
+            backgroundColor: colors.surfaceContainerHigh,
             borderBottomColor: colors.outlineVariant,
             borderBottomWidth: 1,
             flexDirection: 'row',
@@ -633,21 +635,14 @@ const Library = () => {
           <>
             <View
               style={{
-                alignItems: 'center',
-                flexDirection: 'row',
-                justifyContent: 'space-between',
                 marginBottom: 12,
                 marginTop: isTV ? 16 : 8,
                 paddingLeft: isTV ? 12 : 6,
                 paddingRight: isTV ? 48 : 6,
               }}>
-              <AppText
-                role="headlineLargeEmphasized"
-                className="text-m3-on-background">
-                Library
-              </AppText>
+              <CinemaHeading index="03" eyebrow="Your collection" title="Library" />
               <View
-                style={{alignItems: 'center', flexDirection: 'row', gap: 8}}>
+                style={{alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 12}}>
                 <TVFocusable
                   accessibilityRole="button"
                   accessibilityLabel={
@@ -655,14 +650,12 @@ const Library = () => {
                     librarySortChoices.find(choice => choice.value === sort)?.label
                   }
                   onPress={() => setSortPickerVisible(true)}
-                  borderRadius={18}
+                  borderRadius={6}
                   focusBorderColor={focusBorderColor}
                   style={{
                     padding: 8,
-                    borderRadius: 18,
-                    backgroundColor: 'rgba(255,255,255,0.07)',
-                    borderWidth: 1,
-                    borderColor: 'rgba(255,255,255,0.15)',
+                    borderRadius: 6,
+                    backgroundColor: colors.surfaceContainerHigh,
                   }}>
                   <MaterialCommunityIcons name="sort" size={22} color={colors.primary} />
                 </TVFocusable>
@@ -670,9 +663,9 @@ const Library = () => {
                   accessibilityRole="button"
                   accessibilityLabel="Local content"
                   onPress={() => navigation.navigate('LocalContent', {collectionId: activeCollection?.id})}
-                  borderRadius={18}
+                  borderRadius={6}
                   focusBorderColor={focusBorderColor}
-                  style={{padding: 8, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth:1, borderColor:'rgba(255,255,255,0.15)'}}>
+                  style={{padding: 8, borderRadius: 6, backgroundColor: colors.surfaceContainerHigh}}>
                   <MaterialCommunityIcons name="folder-play-outline" size={22} color={colors.primary} />
                 </TVFocusable>
                 {editableCollection ? (
@@ -682,15 +675,13 @@ const Library = () => {
                     onPress={() =>
                       setEditor({visible: true, collection: editableCollection})
                     }
-                    borderRadius={18}
+                    borderRadius={6}
                     focusScale={1.08}
                     focusBorderColor={focusBorderColor}
                     style={{
                       alignItems: 'center',
-                      backgroundColor: 'rgba(255,255,255,0.07)',
-                      borderWidth: 1,
-                      borderColor: 'rgba(255,255,255,0.15)',
-                      borderRadius: 18,
+                      backgroundColor: colors.surfaceContainerHigh,
+                      borderRadius: 6,
                       height: 36,
                       justifyContent: 'center',
                       width: 36,
@@ -715,15 +706,13 @@ const Library = () => {
                       triggerHaptic(HapticFeedbackTypes.effectClick);
                       setIsSelectionModeActive(true);
                     }}
-                    borderRadius={18}
+                    borderRadius={6}
                     focusScale={1.08}
                     focusBorderColor={focusBorderColor}
                     style={{
                       alignItems: 'center',
-                      backgroundColor: 'rgba(255,255,255,0.07)',
-                      borderWidth: 1,
-                      borderColor: 'rgba(255,255,255,0.15)',
-                      borderRadius: 18,
+                      backgroundColor: colors.surfaceContainerHigh,
+                      borderRadius: 6,
                       flexDirection: 'row',
                       gap: 6,
                       justifyContent: 'center',
@@ -745,6 +734,15 @@ const Library = () => {
               </View>
             </View>
             {renderChips()}
+            <View style={{flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: 6,
+              borderBottomWidth: 1, borderBottomColor: colors.outlineVariant, paddingBottom: 8, marginBottom: 12}}>
+              <AppText numberOfLines={1} role="labelMediumEmphasized" style={{color: colors.primary, letterSpacing: 1.4, flexShrink: 1}}>
+                {(activeCollection?.name || 'All saved titles').toUpperCase()}
+              </AppText>
+              <AppText role="labelSmall" style={{color: colors.onSurfaceVariant, marginLeft: 10}}>
+                {visibleItems.length} {visibleItems.length === 1 ? 'TITLE' : 'TITLES'}
+              </AppText>
+            </View>
           </>
         ) : null}
 
@@ -832,7 +830,7 @@ const Library = () => {
               alignItems: 'center',
               backgroundColor: colors.surfaceContainerHighest,
               borderColor: colors.outlineVariant,
-              borderRadius: 24,
+              borderRadius: 7,
               borderWidth: 1,
               elevation: 8,
               flexDirection: 'row',
@@ -849,12 +847,12 @@ const Library = () => {
                 accessibilityRole="button"
                 accessibilityLabel="Select all"
                 onPress={handleToggleSelectAll}
-                borderRadius={18}
+                borderRadius={6}
                 focusScale={1.1}
                 focusBorderColor={focusBorderColor}
                 style={{
                   ...iconButtonStyle,
-                  borderRadius: 18,
+                  borderRadius: 6,
                   minHeight: 36,
                   minWidth: 36,
                 }}>
@@ -870,12 +868,12 @@ const Library = () => {
                 accessibilityRole="button"
                 accessibilityLabel="Invert selection"
                 onPress={handleInvertSelection}
-                borderRadius={18}
+                borderRadius={6}
                 focusScale={1.1}
                 focusBorderColor={focusBorderColor}
                 style={{
                   ...iconButtonStyle,
-                  borderRadius: 18,
+                  borderRadius: 6,
                   minHeight: 36,
                   minWidth: 36,
                 }}>

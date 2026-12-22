@@ -23,12 +23,14 @@ jest.mock('react-native-mmkv-storage', () => ({
   },
 }));
 
-import {
+// StorageService reads MMKV during module initialization. Load it only after
+// this test's backing map exists; Babel hoists static imports above the map.
+const {
   DEFAULT_COLLECTION_ID,
   getItemCollectionIds,
   watchListStorage,
   WatchListKeys,
-} from '../src/lib/storage/WatchListStorage';
+} = require('../src/lib/storage/WatchListStorage') as typeof import('../src/lib/storage/WatchListStorage');
 
 const item = (link: string, collections?: string[]) => ({
   title: link,

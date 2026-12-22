@@ -81,7 +81,7 @@ class DlnaService {
   async loadMedia(
     device: RemoteDevice,
     mediaUrl: string,
-    title = 'Reva Playback',
+    title = 'Vega Playback',
     subtitleUrl?: string,
     timelineOffset = 0,
     sourceDuration = 0,

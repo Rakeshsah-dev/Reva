@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import {BlurView} from 'expo-blur';
-import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import AppText from './ui/Text';
 import {isTV} from '../lib/tv/constants';
@@ -64,6 +63,7 @@ interface MediaPosterCardProps {
   badge?: number | string;
   aspectRatio?: number | string;
   borderRadius?: number;
+  cinemaAccent?: string;
   tag?: string;
   cornerTag?: string;
   selected?: boolean;
@@ -103,7 +103,6 @@ const MobilePosterTouchable = React.forwardRef<
     {typeof children === 'function' ? children(IDLE_PRESSABLE_STATE) : children}
   </TouchableOpacity>
 ));
-const PosterTouchable = isTV ? Pressable : MobilePosterTouchable;
 
 const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
   (
@@ -115,6 +114,7 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
       badge,
       aspectRatio,
       borderRadius,
+      cinemaAccent,
       tag,
       cornerTag,
       selected = false,
@@ -151,9 +151,10 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
     const [isFocused, setIsFocused] = React.useState(false);
     const activeAspectRatio = parseAspectRatio(aspectRatio, 2 / 3);
     const activeBorderRadius =
-      typeof borderRadius === 'number' && borderRadius >= 0 ? borderRadius : 18;
+      typeof borderRadius === 'number' && borderRadius >= 0 ? borderRadius : 22;
     const activeTag = cornerTag || tag;
-    const focusBorderColor = useTVFocusBorderColor();
+    const focusBorderColor = useTVFocusBorderColor(cinemaAccent);
+    const PosterTouchable = isTV || cinemaAccent ? Pressable : MobilePosterTouchable;
 
     React.useEffect(() => {
       if (!isNavFocused && isFocused) {
@@ -256,8 +257,8 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
               zIndex: activeFocused ? 999 : 1,
             };
           }}>
-          {({focused}: any) => {
-            const activeFocused = isTV ? isFocused : focused || isFocused;
+          {({focused, pressed}: any) => {
+            const activeFocused = isTV ? isFocused : Boolean(focused || isFocused || (cinemaAccent && pressed));
             return (
               <>
                 <View
@@ -265,12 +266,6 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                     backgroundColor: colors.surfaceContainerHigh,
                     borderRadius: activeBorderRadius,
                     overflow: 'hidden',
-                    borderWidth: 1,
-                    borderColor: selected ? 'rgba(0,229,255,0.86)' : 'rgba(224,236,255,0.16)',
-                    shadowColor: selected ? '#00E5FF' : '#7C3AED',
-                    shadowOpacity: selected ? 0.32 : 0.12,
-                    shadowRadius: selected ? 12 : 7,
-                    elevation: selected ? 7 : 2,
                     width: selected ? width - 8 : width,
                     position: 'relative',
                     borderWidth: selected ? 2 : 0,
@@ -399,12 +394,11 @@ const MediaPosterCardBase = React.forwardRef<View, MediaPosterCardProps>(
                       </AppText>
                     </View>
                   )}
-                  <LinearGradient
-                    pointerEvents="none"
-                    colors={['transparent','rgba(5,5,16,0.18)','rgba(5,5,16,0.50)']}
-                    locations={[0,0.58,1]}
-                    style={{position:'absolute',left:0,right:0,bottom:0,height:'38%',zIndex:2}}
-                  />
+                  {activeFocused && cinemaAccent ? (
+                    <View pointerEvents="none" style={{position: 'absolute', right: 7, bottom: 8, padding: 5, backgroundColor: cinemaAccent, borderRadius: 4}}>
+                      <MaterialCommunityIcons name="play" size={18} color="#101010" />
+                    </View>
+                  ) : null}
                   {activeFocused ? (
                     // Drawn over the poster, so focus does not resize the card.
                     <View

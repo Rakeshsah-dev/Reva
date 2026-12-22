@@ -1,4 +1,4 @@
-import {View, FlatList, Keyboard} from 'react-native';
+import {View, FlatList, Keyboard, Image, StyleSheet} from 'react-native';
 import React, {useState, useEffect, useCallback, memo, useRef} from 'react';
 import {useNavigation} from '@react-navigation/native';
 import type {BottomTabNavigationProp} from '@react-navigation/bottom-tabs';
@@ -16,13 +16,12 @@ import SearchSuggestions from '../components/search/SearchSuggestions';
 import SearchHistory from '../components/search/SearchHistory';
 import IconButton from '../components/ui/IconButton';
 import AppText from '../components/ui/Text';
+import CinemaHeading from './components/CinemaHeading';
 import SearchField, {type SearchFieldRef} from '../components/ui/SearchField';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../components/tv';
 import {isTV} from '../lib/tv';
 import {useFloatingTabBarInset} from '../components/navigation/FloatingTabBarInsetContext';
-import LiquidGlass from '../components/glass/LiquidGlass';
-import GlassHeader from '../components/glass/GlassHeader';
 
 
 const MAX_VISIBLE_RESULTS = 15; // Limit number of animated items to prevent excessive callbacks
@@ -30,48 +29,42 @@ const MAX_HISTORY_ITEMS = 30; // Maximum number of history items to store
 
 // Memoized search result item to prevent unnecessary re-renders
 const SearchResultItem = memo(
-  ({item, onPress}: {item: OMDBResult; onPress: (title: string) => void}) => {
+  ({item, index, onPress}: {item: OMDBResult; index: number; onPress: (title: string) => void}) => {
     const colors = useM3Colors();
     const handlePress = useCallback(() => {
       onPress(item.Title);
     }, [item.Title, onPress]);
 
     return (
-      <View style={{paddingHorizontal: 16, paddingVertical: 5}}>
-        <LiquidGlass radius={20} intensity={16} style={{borderRadius:20}} contentStyle={{flex:1}}>
+      <View style={{paddingHorizontal: 20}}>
         <TVFocusable
           onPress={handlePress}
-          borderRadius={20}
+          borderRadius={4}
           focusScale={1}
           showFocusBorder={true}
           focusedStyle={{
-            backgroundColor: 'rgba(0,229,255,0.12)',
-            borderColor: 'rgba(0,229,255,0.55)',
-            borderWidth: 1,
+            backgroundColor: colors.surfaceContainerHigh,
           }}
           accessibilityRole="button"
           accessibilityLabel={`Search result: ${item.Title}`}
           style={{
-            backgroundColor: 'rgba(14,12,32,0.42)',
-            borderRadius: 20,
-            padding: 14,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: colors.outlineVariant,
+            paddingVertical: 10,
+            paddingHorizontal: 4,
           }}>
           <View style={{alignItems: 'center', flexDirection: 'row'}}>
-            <View
-              style={{
-                alignItems: 'center',
-                backgroundColor: colors.secondaryContainer,
-                borderRadius: 16,
-                height: 44,
-                justifyContent: 'center',
-                marginRight: 14,
-                width: 44,
-              }}>
-              <MaterialCommunityIcons
-                name={item.Type === 'series' ? 'television' : 'movie-open'}
-                size={22}
-                color={colors.onSecondaryContainer}
-              />
+            <AppText role="labelMediumEmphasized" style={{color: colors.primary, width: 30, fontVariant: ['tabular-nums']}}>
+              {String(index + 1).padStart(2, '0')}
+            </AppText>
+            <View style={{width: 54, height: 56, justifyContent: 'center', alignItems: 'center',
+              backgroundColor: colors.surfaceContainerHigh, marginRight: 12, borderRadius: 4, overflow: 'hidden'}}>
+              {item.Poster && /^https?:\/\//i.test(item.Poster) ? (
+                <Image source={{uri: item.Poster}} style={{width: '100%', height: '100%'}} resizeMode="cover" />
+              ) : (
+                <MaterialCommunityIcons name={item.Type === 'series' ? 'television' : 'movie-open'}
+                  size={22} color={colors.primary} />
+              )}
             </View>
             <View style={{flex: 1}}>
               <AppText
@@ -92,7 +85,6 @@ const SearchResultItem = memo(
             />
           </View>
         </TVFocusable>
-        </LiquidGlass>
       </View>
     );
   },
@@ -327,8 +319,8 @@ const Search = () => {
 
   // Memoized render function for search results
   const renderSearchResult = useCallback(
-    ({item}: {item: OMDBResult}) => (
-      <SearchResultItem item={item} onPress={handleResultPress} />
+    ({item, index}: {item: OMDBResult; index: number}) => (
+      <SearchResultItem item={item} index={index} onPress={handleResultPress} />
     ),
     [handleResultPress],
   );
@@ -346,8 +338,14 @@ const Search = () => {
       {/* Title Section */}
       <HeaderContainer
         {...(!isTV ? {entering: FadeInDown.duration(300)} : {})}
-        className="px-4 pt-5">
-        <GlassHeader title="Search" subtitle="Search across all providers" style={{paddingHorizontal:0,paddingTop:0,paddingBottom:16}} />
+        className="px-5 pt-5">
+        <View style={{marginBottom: 16}}>
+          <CinemaHeading index="02" eyebrow="Catalogue index" title="Search">
+            <AppText role="bodyMedium" style={{color: colors.onSurfaceVariant, marginBottom: 8}}>
+              Search across all providers
+            </AppText>
+          </CinemaHeading>
+        </View>
         <View className="flex-row items-center space-x-3 mb-3">
           <View className="flex-1">
             <SearchField
@@ -356,7 +354,7 @@ const Search = () => {
               onChangeText={handleTextChange}
               onSubmit={handleSearch}
               onClear={handleClear}
-              placeholder="Search anime..."
+              placeholder="Movies, series and anime"
               nextFocusDown={firstItemNode}
               nextFocusRight={isTV && searchText.length > 0 ? clearBtnNode : undefined}
               onNodeHandle={setSearchFieldNode}
@@ -421,11 +419,11 @@ const Search = () => {
             <AnimatedContainer
               entering={FadeInDown.duration(300)}
               className="items-center justify-center flex-1 px-8">
-              <View className="mb-5 rounded-[28px] bg-m3-secondary-container p-7">
+              <View style={{marginBottom: 20, borderWidth: 1, borderColor: colors.outlineVariant, borderRadius: 5, padding: 19}}>
                 <MaterialCommunityIcons
                   name="magnify"
                   size={32}
-                  color={colors.onSecondaryContainer}
+                  color={colors.primary}
                 />
               </View>
               <AppText

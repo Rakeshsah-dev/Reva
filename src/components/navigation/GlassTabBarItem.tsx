@@ -64,7 +64,7 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
         <AnimatedTabIcon
           name={item.icon}
           active={isFocused}
-          color={isFocused ? colors.primary : itemColor}
+          color={itemColor}
           size={22}
         />
         {showLabels ? (
@@ -76,7 +76,7 @@ export const GlassTabBarItem = React.memo(function GlassTabBarItem({
             adjustsFontSizeToFit
             minimumFontScale={0.85}
             style={{
-              color: isFocused ? colors.primary : itemColor,
+              color: itemColor,
               fontSize: compactText ? 10.5 : 11.5,
               lineHeight: compactText ? 13 : 14,
               letterSpacing: compactText ? 0.1 : 0.15,

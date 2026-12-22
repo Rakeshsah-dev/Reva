@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import React, {useCallback, useState} from 'react';
 import {BackHandler, DevSettings, View} from 'react-native';
 import {Toast} from '../../platform/feedback';
@@ -134,7 +135,7 @@ export default function DataManagement({navigation}: Props) {
     showAppDialog({
       title: 'Erase all local data?',
       message:
-        'This permanently erases every Reva MMKV store, including settings, installed provider data, Library, Continue watching, download records, and cached state. This cannot be undone. Downloaded media files on disk are not deleted.',
+        'This permanently erases every Vega MMKV store, including settings, installed provider data, Library, Continue watching, download records, and cached state. This cannot be undone. Downloaded media files on disk are not deleted.',
       variant: 'error',
       actions: [
         {label: 'Cancel'},
@@ -174,7 +175,7 @@ export default function DataManagement({navigation}: Props) {
             backup.providers !== undefined && 'providers',
             backup.history !== undefined && 'watch history',
             backup.progress !== undefined && 'watch progress',
-          ].filter(Boolean).join(', ')}. Sections absent from the backup stay unchanged. Reva will restart after restoring.`,
+          ].filter(Boolean).join(', ')}. Sections absent from the backup stay unchanged. Vega will restart after restoring.`,
         actions: [
           {label: 'Cancel'},
           {
@@ -216,7 +217,7 @@ export default function DataManagement({navigation}: Props) {
             accessibilityLabel="Go back"
             accessibilityRole="button"
             onPress={() => navigation.goBack()}
-            borderRadius={22}
+            borderRadius={5}
             style={{
               alignItems: 'center',
               height: 44,
@@ -230,11 +231,9 @@ export default function DataManagement({navigation}: Props) {
               color={colors.onBackground}
             />
           </TVFocusable>
-          <AppText
-            role="headlineLargeEmphasized"
-            className="text-m3-on-background">
-            Data management
-          </AppText>
+          <View style={{flex: 1}}>
+              <CopperSettingsHeading index="07" label="CONTROL ROOM" title="Data management" />
+            </View>
         </View>
         <AppText
           role="bodyLarge"

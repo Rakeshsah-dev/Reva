@@ -28,7 +28,7 @@ const safeReadableOnColor = (color: string): string =>
 
 const LAUNCHER_ICONS: Array<{id: LauncherIcon; label: string; color: string}> =
   [
-    {id: 'white', label: 'White', color: '#FFFFFF'},
+    {id: 'white', label: 'Original', color: '#FFFFFF'},
     {id: 'tomato', label: 'Tomato', color: '#FF6347'},
     {id: 'gray', label: 'Gray', color: '#9E9E9E'},
     {id: 'blue', label: 'Blue', color: '#2196F3'},
@@ -179,6 +179,43 @@ const AppearancePreference = () => {
           style={[styles.blockDescription, {color: colors.onSurfaceVariant}]}>
           Use dark, light, or match your device setting
         </AppText>
+        <View style={{gap: 8, marginVertical: 12}}>
+          {([['Light', 'Dark'], ['AMOLED', 'Monet']] as const).map(row => (
+            <View key={row[0]} style={{flexDirection: 'row', gap: 8}}>
+              {row.map(label => {
+            const selected = label === 'Monet' ? source === 'wallpaper' :
+              source === 'custom' && primary.toUpperCase() === '#FFFFFF' &&
+              (label === 'Light' ? mode === 'light' :
+                mode === 'dark' && backgroundStyle === (label === 'AMOLED' ? 'default' : 'reva-dark'));
+            const disabled = label === 'Monet' && !isDynamicColorAvailable;
+            return (
+              <TVFocusable key={label} accessibilityRole="button"
+                accessibilityLabel={`${label} appearance preset`} accessibilityState={{selected, disabled}}
+                disabled={disabled} borderRadius={20}
+                onPress={() => {
+                  triggerSelectionTick();
+                  if (label === 'Monet') {
+                    setSource('wallpaper');
+                    setMode('system');
+                    setBackgroundStyle('default');
+                  } else {
+                    setSource('custom');
+                    setPrimary('#FFFFFF');
+                    setMode(label === 'Light' ? 'light' : 'dark');
+                    setBackgroundStyle(label === 'Dark' ? 'reva-dark' : 'default');
+                  }
+                }}
+                style={{flex: 1, minWidth: 0, minHeight: 58, borderWidth: 1,
+                  borderColor: selected ? colors.primary : colors.outlineVariant,
+                  backgroundColor: selected ? colors.surfaceContainerHigh : colors.surfaceContainerLow,
+                  alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.45 : 1}}>
+                <AppText role="labelLarge" style={{color: colors.onSurface}}>{label}</AppText>
+              </TVFocusable>
+            );
+              })}
+            </View>
+          ))}
+        </View>
         <ThemeModeSelector mode={mode} onSelect={setMode} />
       </View>
 
@@ -462,17 +499,20 @@ const BlurSettings = () => {
   const setBlurStrength = useThemeStore(state => state.setBlurStrength);
   const [draft, setDraft] = useState(blurStrength);
   const lightMode = isLightHex(colors.background);
-  // Blur only applies to the glass tab bar; the Material bar has nothing behind it to blur.
+  // Android's matte Copper bar doesn't use blur. Mobile still supports the edge drawer.
   const glassTabBar = useNavigationPreferencesStore(state => state.glassTabBar);
-  if (!glassTabBar) return null;
+  const isiOS = Platform.OS === 'ios';
+  if (isTV || (isiOS && !glassTabBar)) return null;
   return (
     <>
       <SettingsSwitchRow
         title="Blur effects"
         description={
-          lightMode
-            ? 'Blurs the glass tab bar and provider drawer. Not used in light mode. May reduce performance on slower devices.'
-            : 'Blurs the glass tab bar and provider drawer. May reduce performance on slower devices.'
+          !isiOS
+            ? 'Blurs the swipe-out provider drawer. The Copper bottom bar stays matte.'
+            : lightMode
+              ? 'Blurs the glass tab bar and provider drawer in light mode. May reduce performance on slower devices.'
+              : 'Blurs the glass tab bar and provider drawer. May reduce performance on slower devices.'
         }
         value={blurEnabled}
         onValueChange={setBlurEnabled}

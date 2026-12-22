@@ -5,7 +5,7 @@ on:
       bundle_id:
         description: 'Bundle identifier to use when signing'
         required: true
-        default: 'com.rakesh.reva'
+        default: 'org.vega.ios'
         type: string
       checks_only:
         description: 'Run iOS static checks and prebuild without pods or Xcode archive'
@@ -24,7 +24,7 @@ jobs:
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
-      IOS_BUNDLE_IDENTIFIER: ${{ inputs.bundle_id || 'com.rakesh.reva' }}
+      IOS_BUNDLE_IDENTIFIER: ${{ inputs.bundle_id || 'org.vega.ios' }}
       IOS_BUILD_NUMBER: ${{ github.run_number }}
       TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
       PROXY_API_URL: ${{ secrets.PROXY_API_URL }}
@@ -75,12 +75,12 @@ jobs:
         shell: bash
         run: |
           bash scripts/ios/build-unsigned.sh archive 2>&1 | tee artifacts/ios/archive.log
-          test -s artifacts/ios/Reva-iOS-unsigned.ipa
+          test -s artifacts/ios/Vega-iOS-unsigned.ipa
       - name: Save build output and diagnostic results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Reva-iOS-build-${{ github.run_number }}
+          name: Vega-iOS-build-${{ github.run_number }}
           if-no-files-found: warn
           path: |
             artifacts/ios/*.ipa

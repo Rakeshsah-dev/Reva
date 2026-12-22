@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import {SettingsSearchScrollView} from '../../components/ui/SettingsSearchTarget';
 import {useFocusEffect} from '@react-navigation/native';
 import {
@@ -276,7 +277,7 @@ const SubtitlePreference = ({navigation}: any) => {
               accessibilityLabel="Go back"
               accessibilityRole="button"
               onPress={() => navigation.goBack()}
-              borderRadius={22}
+              borderRadius={5}
               style={{
                 alignItems: 'center',
                 height: 44,
@@ -290,11 +291,9 @@ const SubtitlePreference = ({navigation}: any) => {
                 color={colors.onBackground}
               />
             </TVFocusable>
-            <AppText
-              role="headlineLargeEmphasized"
-              className="text-m3-on-background">
-              Subtitle Preferences
-            </AppText>
+            <View style={{flex: 1}}>
+              <CopperSettingsHeading index="02" label="CONTROL ROOM" title="Subtitle Preferences" />
+            </View>
           </View>
           <AppText
             role="bodyLarge"

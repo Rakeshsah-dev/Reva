@@ -3,16 +3,16 @@ import {useFocusEffect} from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import React, {useCallback, useState} from 'react';
-import {BackHandler, View} from 'react-native';
+import {BackHandler, Platform, View} from 'react-native';
 import type {SettingsStackParamList} from '../../App';
 import AppearancePreference from './components/AppearancePreference';
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
 import SettingsChoiceDialog from '../../components/ui/SettingsChoiceDialog';
 import SettingsRow from '../../components/ui/SettingsRow';
 import SettingsSection from '../../components/ui/SettingsSection';
 import SettingsSwitchRow from '../../components/ui/SettingsSwitchRow';
 import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
-import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -21,9 +21,14 @@ import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferenc
 
 type Props = NativeStackScreenProps<SettingsStackParamList, 'Appearance'>;
 
-const bottomBarStyles = [
+const iOSBottomBarStyles = [
   {value: 'material', label: 'Material', description: 'Standard navigation bar'},
   {value: 'glass', label: 'Glass', description: 'Floating, rounded navigation bar'},
+] as const;
+
+const copperBottomBarStyles = [
+  {value: 'glass', label: 'Copper track', description: 'Full-width copper rule with a moving marker'},
+  {value: 'material', label: 'Minimal', description: 'Quiet border with a coloured active marker'},
 ] as const;
 
 const glassSettingsSearchFallback = {
@@ -32,6 +37,8 @@ const glassSettingsSearchFallback = {
 
 const Appearance = ({navigation}: Props) => {
   const colors = useM3Colors();
+  const isiOS = Platform.OS === 'ios';
+  const bottomBarStyles = isiOS ? iOSBottomBarStyles : copperBottomBarStyles;
   const ThemeBackdrop = useThemeBackdrop();
   const floatingTabBarInset = useFloatingTabBarInset();
   const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
@@ -85,7 +92,7 @@ const Appearance = ({navigation}: Props) => {
       <SettingsSearchScrollView
         focusable={false}
         accessible={false}
-        searchFallback={glassTabBar ? undefined : glassSettingsSearchFallback}
+        searchFallback={isiOS && !glassTabBar ? glassSettingsSearchFallback : undefined}
         style={{backgroundColor: 'transparent'}}
         onScroll={handleTopBlurScroll}
         scrollEventThrottle={16}
@@ -102,10 +109,14 @@ const Appearance = ({navigation}: Props) => {
             accessibilityLabel="Go back"
             accessibilityRole="button"
             onPress={navigation.goBack}
-            borderRadius={22}
+            borderRadius={5}
             style={{
               alignItems: 'center',
               height: 44,
+              backgroundColor: colors.surfaceContainerLow,
+              borderColor: colors.outlineVariant,
+              borderWidth: 1,
+              borderRadius: 5,
               justifyContent: 'center',
               marginRight: 10,
               width: 44,
@@ -116,25 +127,23 @@ const Appearance = ({navigation}: Props) => {
               color={colors.onBackground}
             />
           </TVFocusable>
-          <AppText
-            role="headlineLargeEmphasized"
-            style={{color: colors.onBackground}}>
-            Appearance
-          </AppText>
+          <View style={{flex: 1}}>
+            <CopperSettingsHeading index="01" label="CONTROL ROOM" title="Appearance" />
+          </View>
         </View>
         <AppearancePreference />
         <SettingsSection title="Navigation">
           {!isTV && (
             <SettingsRow
               title="Bottom bar style"
-              description={glassTabBar ? 'Glass' : 'Material'}
+              description={bottomBarStyles.find(option => option.value === (glassTabBar ? 'glass' : 'material'))?.label}
               onPress={() => setShowBottomBarStyles(true)}
             />
           )}
-          {!isTV && glassTabBar && (
+          {!isTV && (!isiOS || glassTabBar) && (
             <SettingsSwitchRow
-              title="Hide glass bar on subpages"
-              description="Hide the floating Glass bar on detail and settings pages"
+              title={isiOS ? 'Hide glass bar on subpages' : 'Hide bottom bar on subpages'}
+              description={isiOS ? 'Hide the floating Glass bar on detail and settings pages' : 'Keep title details and settings subpages clear'}
               value={hideGlassTabBarInSubpages}
               onValueChange={setHideGlassTabBarInSubpages}
             />
@@ -147,7 +156,7 @@ const Appearance = ({navigation}: Props) => {
           />
           <SettingsSwitchRow
             title="Hide downloads tab"
-            description="Move Downloads from the tab bar to Settings"
+            description="Hide Downloads in the bottom bar. It stays available in Settings."
             value={hideDownloadsTab}
             onValueChange={setHideDownloadsTab}
             divider={false}
@@ -155,8 +164,8 @@ const Appearance = ({navigation}: Props) => {
         </SettingsSection>
         <SettingsSection title="Home">
           <SettingsSwitchRow
-            title="Hamburger menu"
-            description="Show the provider menu button on Home"
+            title={isiOS ? 'Hamburger menu' : 'Home source button'}
+            description={isiOS ? 'Show the provider menu button on Home' : 'Show the Source button for the provider dial on Home'}
             value={showHamburgerMenu}
             onValueChange={setShowHamburgerMenu}
           />

@@ -175,7 +175,7 @@ export class SettingsStorage {
 
   getBackgroundStyle(): BackgroundPresetId {
     const value = mainStorage.getString(SettingsKeys.THEME_BACKGROUND);
-    return isValidBackgroundPresetId(value) ? value : 'default';
+    return isValidBackgroundPresetId(value) ? value : 'reva-dark';
   }
 
   setBackgroundStyle(style: BackgroundPresetId): void {

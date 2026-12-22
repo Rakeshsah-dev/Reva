@@ -137,6 +137,7 @@ jest.mock('react-native-reanimated', () => {
     default: {View: MockView, Image: MockImage},
     FadeIn: builder,
     FadeInDown: builder,
+    FadeOut: builder,
     runOnJS: (fn: unknown) => fn,
     useAnimatedStyle: () => ({}),
     useSharedValue: (initial: number) => ({
@@ -278,7 +279,7 @@ describe('Hamburger menu setting', () => {
       );
     });
 
-    const drawerBtn = findPressableByLabel(tree, 'Open provider drawer');
+    const drawerBtn = findPressableByLabel(tree, 'Switch provider');
     expect(drawerBtn).toHaveLength(1);
     expect(findTopBar(tree).props.style.justifyContent).toBe('space-between');
 
@@ -291,7 +292,7 @@ describe('Hamburger menu setting', () => {
     act(() => {
       useNavigationPreferencesStore.getState().setShowHamburgerMenu(false);
     });
-    expect(findPressableByLabel(tree, 'Open provider drawer')).toHaveLength(0);
+    expect(findPressableByLabel(tree, 'Switch provider')).toHaveLength(0);
     expect(findPressableByLabel(tree, 'Search in Vega')).toHaveLength(1);
     expect(findTopBar(tree).props.style.justifyContent).toBe('flex-end');
 
@@ -300,7 +301,7 @@ describe('Hamburger menu setting', () => {
       useNavigationPreferencesStore.getState().setShowHamburgerMenu(true);
       useNavigationPreferencesStore.getState().setDisableDrawer(true);
     });
-    expect(findPressableByLabel(tree, 'Open provider drawer')).toHaveLength(0);
+    expect(findPressableByLabel(tree, 'Switch provider')).toHaveLength(0);
 
     act(() => tree.unmount());
   });
@@ -314,13 +315,13 @@ describe('Hamburger menu setting', () => {
     });
 
     const serialized = JSON.stringify(tree.toJSON());
-    expect(serialized).toContain('Show the provider menu button on Home');
+    expect(serialized).toContain('Show the Source button for the provider dial on Home');
     expect(serialized).not.toContain('currently has no effect');
 
     const hamburgerSwitch = tree.root.findAll(
       node =>
         node.props.accessibilityRole === 'switch' &&
-        node.props.accessibilityLabel === 'Hamburger menu' &&
+        node.props.accessibilityLabel === 'Home source button' &&
         typeof node.props.onPress === 'function',
     );
     expect(hamburgerSwitch).toHaveLength(1);

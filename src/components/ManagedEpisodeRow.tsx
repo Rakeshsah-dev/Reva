@@ -1,6 +1,6 @@
 import {NavigationContext} from '@react-navigation/native';
 import React, {useContext, useRef, useState} from 'react';
-import {ActivityIndicator, View} from 'react-native';
+import {ActivityIndicator, Text, View} from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {TVFocusable} from './tv';
 import EpisodeRowContent from './EpisodeRowContent';
@@ -20,6 +20,7 @@ interface Props {
   onLongPress: () => void;
   onDelete: () => void;
   onShowDetails?: () => void;
+  playLabel?: string;
   controlRef?: React.Ref<View>;
 }
 export default function ManagedEpisodeRow({
@@ -33,6 +34,7 @@ export default function ManagedEpisodeRow({
   onLongPress,
   onDelete,
   onShowDetails,
+  playLabel,
   controlRef,
 }: Props) {
   const navigation = useContext(NavigationContext);
@@ -79,6 +81,7 @@ export default function ManagedEpisodeRow({
         accessibilityRole="button"
         accessibilityLabel={`${selecting ? 'Select' : 'Play'} ${title}`}
         accessibilityState={{selected: selecting && selected}}
+        accessibilityHint={!selecting && playLabel ? 'Plays the saved file' : undefined}
         disabled={busy}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -119,6 +122,26 @@ export default function ManagedEpisodeRow({
           mutedTextColor={colors.onSurfaceVariant}
           onShowDetails={selecting ? undefined : onShowDetails}
         />
+        {!selecting && playLabel ? (
+          <View
+            accessible={false}
+            pointerEvents="none"
+            style={{
+              borderWidth: 1,
+              borderColor: colors.primary,
+              borderRadius: 6,
+              paddingVertical: 7,
+              paddingHorizontal: 8,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+            }}>
+            <MaterialCommunityIcons name="play" size={15} color={colors.primary} />
+            <Text style={{color: colors.primary, fontSize: 12, fontWeight: '700'}}>
+              {playLabel}
+            </Text>
+          </View>
+        ) : null}
       </TVFocusable>
       {isTV && !selecting && onShowDetails && (
         <TVFocusable

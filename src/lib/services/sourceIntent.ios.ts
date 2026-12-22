@@ -22,7 +22,7 @@ const fromURL = (value: string | null): SourceIntentPayload | null => {
   if (!value) return null;
   try {
     const link = new URL(value);
-    if (!['reva:', 'vega:', 'com.vega:', 'vegaapp:'].includes(link.protocol) || link.hostname !== 'source') return null;
+    if (!['vega:', 'com.vega:', 'vegaapp:'].includes(link.protocol) || link.hostname !== 'source') return null;
     const url = link.searchParams.get('url');
     return url && /^https?:\/\//.test(url) ? toPayload({url}) : null;
   } catch { return null; }

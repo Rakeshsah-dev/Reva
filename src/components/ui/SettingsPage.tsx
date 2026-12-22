@@ -1,10 +1,10 @@
 import React from 'react';
-import {FlatList, View} from 'react-native';
+import {FlatList, StyleSheet, View} from 'react-native';
 import {isTV} from '../../lib/tv';
 import {SettingsSearchScrollView, useSettingsSearchTarget} from './SettingsSearchTarget';
 import SettingsSection from './SettingsSection';
 import {useSettingsTopBlur} from './SettingsTopBlur';
-import Surface from './Surface';
+import {useM3Colors} from '../../theme/M3PaletteContext';
 import AppText from './Text';
 import {scheduleDeferredRender} from '../../lib/performance/idleWork';
 import {useFloatingTabBarInset} from '../navigation/FloatingTabBarInsetContext';
@@ -26,6 +26,7 @@ const SettingsPage = ({children, searchFallback}: {
   searchFallback?: Readonly<Record<string, string>>;
 }) => {
   const ThemeBackdrop = useThemeBackdrop();
+  const colors = useM3Colors();
   const searchTarget = useSettingsSearchTarget();
   const floatingTabBarInset = useFloatingTabBarInset();
   const {topInset, onScroll: handleTopBlurScroll, blurElement} = useSettingsTopBlur();
@@ -53,20 +54,32 @@ const SettingsPage = ({children, searchFallback}: {
     );
   }
   const rows = items.flatMap<React.ReactNode>(item => {
-    if (!React.isValidElement<{title: string; children: React.ReactNode}>(item) || item.type !== SettingsSection) return [item];
+    if (!React.isValidElement<{title: string; children: React.ReactNode; headerAction?: React.ReactNode}>(item) || item.type !== SettingsSection) return [item];
     const sectionRows = flattenSettingsChildren(item.props.children);
     return [
-      <AppText key={String(item.key) + ':title'} role="labelLarge" className="mb-3 text-m3-on-surface-variant">{item.props.title}</AppText>,
+      <View
+        key={String(item.key) + ':title'}
+        style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10}}>
+        <View style={{width: 12, height: 2, backgroundColor: colors.primary}} />
+        <AppText accessibilityRole="header" role="labelLargeEmphasized" style={{color: colors.onSurface, letterSpacing: 1.35, textTransform: 'uppercase', flexShrink: 1}}>{item.props.title}</AppText>
+        <View style={{flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.outlineVariant}} />
+        {item.props.headerAction}
+      </View>,
       ...sectionRows.map((child, index) => (
-        <Surface key={String(item.key) + ':row:' + index} level="low"
+        <View key={String(item.key) + ':row:' + index}
           style={{
-            overflow: 'hidden',
-            borderTopLeftRadius: index === 0 ? 28 : 0,
-            borderTopRightRadius: index === 0 ? 28 : 0,
-            borderBottomLeftRadius: index === sectionRows.length - 1 ? 28 : 0,
-            borderBottomRightRadius: index === sectionRows.length - 1 ? 28 : 0,
+            backgroundColor: colors.surfaceContainerLow,
+            borderColor: colors.outlineVariant,
+            borderLeftWidth: StyleSheet.hairlineWidth,
+            borderRightWidth: StyleSheet.hairlineWidth,
+            borderTopWidth: index === 0 ? StyleSheet.hairlineWidth : 0,
+            borderBottomWidth: index === sectionRows.length - 1 ? StyleSheet.hairlineWidth : 0,
+            borderTopLeftRadius: index === 0 ? 5 : 0,
+            borderTopRightRadius: index === 0 ? 5 : 0,
+            borderBottomLeftRadius: index === sectionRows.length - 1 ? 5 : 0,
+            borderBottomRightRadius: index === sectionRows.length - 1 ? 5 : 0,
             marginBottom: index === sectionRows.length - 1 ? 24 : 0,
-          }}>{child}</Surface>
+          }}>{child}</View>
       )),
     ];
   });

@@ -1,3 +1,5 @@
+import {Platform} from 'react-native';
+import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 
@@ -85,7 +87,10 @@ export function getEmbeddedAppExtra(): AppBuildExtra {
 }
 
 export function isPlayStoreBuild(): boolean {
-  return Boolean(getEmbeddedAppExtra().isPlayStore);
+  return (
+    Boolean(getEmbeddedAppExtra().isPlayStore) ||
+    (Platform.OS === 'android' && Application.applicationId === 'vega.app')
+  );
 }
 
 export function getBuildCommitSha(): string | undefined {

@@ -73,7 +73,7 @@ const GitHubStarButton = ({primary}: GitHubStarButtonProps) => {
       onLayout={isTV ? () => setButtonHandle(findNodeHandle(buttonRef.current)) : undefined}
       nextFocusDown={isTV ? buttonHandle ?? undefined : undefined}
       accessibilityRole="button"
-      accessibilityLabel="Star Reva by Rakesh on GitHub"
+      accessibilityLabel="Star Vega on GitHub"
       focusable={isTV ? true : undefined}
       isTVSelectable={isTV ? true : undefined}
       onFocus={isTV ? () => setIsFocused(true) : undefined}
@@ -117,7 +117,7 @@ const GitHubStarButton = ({primary}: GitHubStarButtonProps) => {
             </Animated.Text>
           ) : (
             <AppText role="bodyLarge" style={{color: colors.onSurface}}>
-              Star Reva by Rakesh on GitHub
+              Star Vega on GitHub
             </AppText>
           )}
         </View>

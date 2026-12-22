@@ -49,6 +49,19 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({navigate: mockNavigate}),
 }));
 jest.mock('react-native-video', () => ({TextTrackType: {}}));
+jest.mock('react-native-reanimated', () => {
+  const React = require('react');
+  return {
+    __esModule: true,
+    default: {View: require('react-native').View},
+    Easing: {cubic: (x: number) => x, out: (fn: unknown) => fn, inOut: (fn: unknown) => fn},
+    useAnimatedStyle: (fn: () => unknown) => fn(),
+    useReducedMotion: () => true,
+    useSharedValue: (initial: unknown) => React.useRef({value: initial}).current,
+    withTiming: (value: unknown) => value,
+    runOnJS: (fn: unknown) => fn,
+  };
+});
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('../src/lib/tv/useTVFocusBorderColor', () => ({
   useTVFocusBorderColor: () => '#FFFFFF',
@@ -365,7 +378,7 @@ describe('CurrentDownloadsSection', () => {
     mockNavigate.mockReset();
   });
 
-  it('opens the player from an unfinished download', async () => {
+  it('does not offer Watch in Downloads before a file is complete', async () => {
     mockDownloads[download.id] = download;
     mockDownloads.torrent = {
       ...download,
@@ -382,15 +395,10 @@ describe('CurrentDownloadsSection', () => {
     expect(
       tree!.root.findAllByProps({accessibilityLabel: 'Watch Torrent movie'}),
     ).toHaveLength(0);
-    act(() =>
-      tree!.root
-        .findByProps({accessibilityLabel: `Watch ${download.title}`})
-        .props.onPress(),
-    );
-    expect(mockNavigate).toHaveBeenCalledWith(
-      'Player',
-      getDownloadPlayerParams(download),
-    );
+    expect(
+      tree!.root.findAllByProps({accessibilityLabel: `Watch ${download.title}`}),
+    ).toHaveLength(0);
+    expect(mockNavigate).not.toHaveBeenCalled();
     act(() => tree!.unmount());
   });
 });

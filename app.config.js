@@ -18,7 +18,7 @@ const proxyApiUrl =
   process.env.META_PROXY_URL ||
   '';
 
-module.exports = () => {
+const upstreamConfig = () => {
   const IS_PLAYSTORE = process.env.APP_VARIANT === 'playstore';
   const IS_TV = process.env.EXPO_TV === '1' || process.env.APP_VARIANT === 'tv';
   const HAS_FIREBASE =
@@ -147,19 +147,18 @@ module.exports = () => {
   ];
   return {
     expo: {
-      owner: 'phoenix16',
-      name: 'Reva by Rakesh',
+      name: 'Vega',
       scheme: [APP_SCHEME, 'vega-cast', 'vega'],
-      displayName: 'Reva by Rakesh',
+      displayName: 'Vega',
       jsEngine: 'hermes',
       newArchEnabled: true,
       autolinking: {exclude: ['expo-splash-screen']},
       plugins,
-      slug: 'reva-by-rakesh',
+      slug: 'vega',
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
         : appVersion,
-      runtimeVersion: '5.7.0-reva.1',
+      runtimeVersion: '5.6.1-native.1',
       updates: {
         enabled: true,
         url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
@@ -183,7 +182,7 @@ module.exports = () => {
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 226,
+        versionCode: 233,
         permissions: [
           'FOREGROUND_SERVICE',
           'FOREGROUND_SERVICE_DATA_SYNC',
@@ -219,13 +218,13 @@ module.exports = () => {
         allowBackup: true,
         adaptiveIcon: {
           foregroundImage: './assets/adaptive_icon.png',
-          backgroundColor: '#050510',
+          backgroundColor: '#000000',
         },
         launchMode: 'singleTask',
         supportsPictureInPicture: true,
       },
       ios: {
-        bundleIdentifier: process.env.IOS_BUNDLE_IDENTIFIER || 'com.rakesh.reva',
+        bundleIdentifier: process.env.IOS_BUNDLE_IDENTIFIER || 'org.vega.ios',
         buildNumber: process.env.IOS_BUILD_NUMBER || '1',
         supportsTablet: true,
         icon: './assets/ios/icon.png',
@@ -246,7 +245,7 @@ module.exports = () => {
         eas: {
           projectId:
             process.env.EAS_PROJECT_ID ||
-            '98e3b668-bb5a-4709-80e5-6304465c09da',
+            '40d98354-d3c8-4616-ab2e-70d9c297091f',
         },
         hasFirebase: HAS_FIREBASE,
         isPlayStore: IS_PLAYSTORE,
@@ -260,4 +259,22 @@ module.exports = () => {
       },
     },
   };
+};
+
+// Reva standalone baseline: do not attach an EAS project or remote OTA.
+module.exports = () => {
+  const {expo} = upstreamConfig();
+  expo.name = 'Reva by Rakesh';
+  expo.displayName = 'Reva by Rakesh';
+  expo.slug = 'reva';
+  expo.icon = './assets/reva/icon.png';
+  expo.updates = {enabled: false};
+  delete expo.runtimeVersion;
+  delete expo.extra.eas;
+  expo.scheme = ['reva', 'vega-cast']; // temporary legacy receiver protocol compatibility
+  expo.plugins = expo.plugins.filter(p => (Array.isArray(p) ? p[0] : p) !== 'expo-dev-client');
+  expo.android.package = 'com.rakesh.reva';
+  expo.android.adaptiveIcon = {foregroundImage: './assets/reva/adaptive-icon.png', backgroundColor: '#000000'};
+  expo.ios.bundleIdentifier = 'com.rakesh.reva';
+  return {expo};
 };

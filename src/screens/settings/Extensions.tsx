@@ -7,6 +7,7 @@ import {
   RefreshControl,
   BackHandler,
   findNodeHandle,
+  StyleSheet,
 } from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -27,6 +28,8 @@ import {
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import {settingsStorage} from '../../lib/storage';
 import ProviderSourceManager from './components/ProviderSourceManager';
+import BulkProviderInstaller from './components/BulkProviderInstaller';
+import {bulkInstallCandidates} from '../../lib/services/bulkProviderInstall';
 import ProviderCard, {ProviderTestStatus} from './components/ProviderCard';
 import {isProviderVisible} from '../../lib/hooks/useVisibleProviders';
 import {deprecatedProviderKeys} from '../../lib/providers/deprecatedProviders';
@@ -44,7 +47,9 @@ import ProviderTestProgressDialog, {
 } from '../../components/ProviderTestProgressDialog';
 import ProviderSettingsModal from './components/ProviderSettingsModal';
 import type {ProviderDiagnosticProgress} from '../../lib/services/providerDiagnostics';
-import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import CopperSettingsHeading from './components/CopperSettingsHeading';
+import {SettingsSectionHeading} from '../../components/ui/SettingsSection';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -108,7 +113,7 @@ const Extensions = ({navigation, route}: Props) => {
   }, [registerBackFocus]);
   const colors = useM3Colors();
   const floatingTabBarInset = useFloatingTabBarInset();
-  const {topInset} = useSettingsTopBlur();
+  const {top: topInset} = useSafeAreaInsets();
   const primary = colors.primary;
   const activeExtensionProvider = useContentStore(state => state.provider);
   const setActiveExtensionProvider = useContentStore(
@@ -126,9 +131,14 @@ const Extensions = ({navigation, route}: Props) => {
   const [installingProvider, setInstallingProvider] = useState<string | null>(
     null,
   );
+  const [bulkSource, setBulkSource] = useState<ProviderSource | null>(null);
+  const bulkOpenRef = useRef(false);
+  const individualInstalls = useRef(0);
   const [updatingProvider, setUpdatingProvider] = useState<string | null>(null);
   const [updateInfos, setUpdateInfos] = useState<UpdateInfo[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [sourceFailure, setSourceFailure] = useState<{author: string; reason: string} | null>(null);
+  const refreshRequest = useRef(0);
   const [isAtTop, setIsAtTop] = useState(true);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [providerTest, setProviderTest] = useState<ProviderTestState | null>(
@@ -294,6 +304,7 @@ const Extensions = ({navigation, route}: Props) => {
   };
 
   const handleInstallProvider = async (provider: ProviderExtension) => {
+    if (bulkOpenRef.current) return;
     if (!provider || !provider.value) {
       showDialog('Error', 'Invalid provider data', 'error');
       return;
@@ -307,6 +318,7 @@ const Extensions = ({navigation, route}: Props) => {
     }
 
     const providerKey = `${provider.source?.author || ''}:${provider.value}`;
+    individualInstalls.current += 1;
     setInstallingProvider(providerKey);
     try {
       await extensionManager.installProvider(provider);
@@ -345,6 +357,7 @@ const Extensions = ({navigation, route}: Props) => {
         'error',
       );
     } finally {
+      individualInstalls.current -= 1;
       setInstallingProvider(null);
     }
   };
@@ -519,41 +532,36 @@ const Extensions = ({navigation, route}: Props) => {
   };
 
   const refreshProviders = async (sourceAuthor: string) => {
+    const request = ++refreshRequest.current;
     setRefreshing(true);
+    setSourceFailure(null);
     try {
-      if (!sourceAuthor) {
-        setAvailableProviders([]);
-        return;
-      }
-
       const source = extensionStorage
         .getProviderSources()
         .find(item => item.author === sourceAuthor);
 
-      if (!source) {
+      if (!sourceAuthor || !source) {
         setAvailableProviders([]);
         return;
       }
 
-      const providers = await extensionManager.fetchManifest(source, true);
-
-      setAvailableProviders(providers);
-
+      await extensionManager.fetchManifest(source, true);
+      // The manifest is cached by source. An old request must not overwrite
+      // the results panel if the user switched sources while it was loading.
+      if (request !== refreshRequest.current || extensionStorage.getProviderSource()?.author !== sourceAuthor) {
+        return;
+      }
       loadProviders(sourceAuthor);
       await checkForUpdates();
     } catch (error) {
-      console.error('Refresh error:', error);
-      showDialog(
-        'Error',
-        error instanceof Error
-          ? error.message
-          : 'Failed to refresh providers list. Please check your internet connection.',
-        'error',
-      );
+      if (request === refreshRequest.current && extensionStorage.getProviderSource()?.author === sourceAuthor) {
+        setSourceFailure({
+          author: sourceAuthor,
+          reason: error instanceof Error ? error.message : 'Check your connection and try again.',
+        });
+      }
     } finally {
-      setTimeout(() => {
-        setRefreshing(false);
-      }, 50);
+      if (request === refreshRequest.current) setRefreshing(false);
     }
   };
 
@@ -590,6 +598,13 @@ const Extensions = ({navigation, route}: Props) => {
     () => new Set(installedProviders.map(providerListKey)),
     [installedProviders],
   );
+  const bulkCandidates = bulkInstallCandidates(availableProviders, installedProviders, extensionStorage.getProviderSource(), hideAdultProviders);
+  const openBulk = () => {
+    const source = extensionStorage.getProviderSource();
+    if (!source || bulkOpenRef.current || individualInstalls.current || refreshing || updatingProvider || !bulkCandidates.length) return;
+    bulkOpenRef.current = true;
+    setBulkSource({...source});
+  };
   const updatesByKey = useMemo(
     () => new Map(updateInfos.map(info => [providerListKey(info.provider), info])),
     [updateInfos],
@@ -666,7 +681,7 @@ const Extensions = ({navigation, route}: Props) => {
 
   return (
     <TVFocusGuide autoFocus={true} trapFocusRight={true} trapFocusDown={true} style={{flex: 1}}>
-      <View style={{flex: 1, height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: isTV ? 40 : 20 + topInset}}>
+      <View style={{flex: 1, height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: isTV ? 24 : 10 + topInset}}>
 
         <View className="flex-row items-center justify-between px-4 pb-4 pt-2">
           <TVFocusable
@@ -677,7 +692,7 @@ const Extensions = ({navigation, route}: Props) => {
             accessibilityRole="button"
             accessibilityLabel="Back to settings"
             onPress={goBackToSettings}
-            borderRadius={16}
+            borderRadius={5}
             focusScale={1.12}
             style={{
               height: 48,
@@ -685,25 +700,25 @@ const Extensions = ({navigation, route}: Props) => {
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: colors.surfaceContainerHigh,
-              borderRadius: 16,
+              borderRadius: 5,
             }}>
             <FontAwesome6 name="arrow-left" size={20} color={colors.onSurface} />
           </TVFocusable>
           <View className="mx-4 flex-1">
-            <AppText
-              role="headlineSmallEmphasized"
-            className="text-m3-on-background">
-            Providers
-          </AppText>
-          <AppText role="bodySmall" className="text-m3-on-surface-variant">
-            Install and test streaming sources
-          </AppText>
-        </View>
+            <CopperSettingsHeading
+              index="04"
+              label="SOURCES"
+              title="Provider Manager"
+              description="Install, update, and test providers"
+            />
+          </View>
         <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Refresh providers"
           onPress={handleRefresh}
-          borderRadius={16}
+          disabled={refreshing}
+          accessibilityState={{busy: refreshing}}
+          borderRadius={5}
           focusScale={1.12}
           style={{
             height: 48,
@@ -711,7 +726,7 @@ const Extensions = ({navigation, route}: Props) => {
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: colors.surfaceContainerHigh,
-            borderRadius: 16,
+            borderRadius: 5,
           }}>
           <MaterialCommunityIcons
             name="refresh"
@@ -737,6 +752,10 @@ const Extensions = ({navigation, route}: Props) => {
             providerManager.clearProviderState(value);
           }
           const author = source?.author || '';
+          // Even an installed local import invalidates the previous network refresh.
+          refreshRequest.current += 1;
+          setSourceFailure(null);
+          setRefreshing(false);
           setActiveSourceAuthor(author);
           loadProviders(author);
           if (options?.autoInstalledProvider) {
@@ -755,24 +774,64 @@ const Extensions = ({navigation, route}: Props) => {
         }}
       />
 
-      <View className="mb-1 mt-6 flex-row items-center justify-between px-5">
-        <AppText role="titleLargeEmphasized" className="text-m3-on-background">
-          Available providers
-        </AppText>
-        <View
-          className="min-w-9 items-center px-2.5 py-1.5"
+      {sourceFailure?.author === activeSourceAuthor && (
+        <TVFocusable
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading the current provider source"
+          onPress={handleRefresh}
+          borderRadius={5}
+          focusScale={1.02}
           style={{
-            backgroundColor: colors.secondaryContainer,
-            borderRadius: 14,
+            alignItems: 'center',
+            flexDirection: 'row',
+            gap: 12,
+            marginTop: 12,
+            marginHorizontal: 20,
+            minHeight: 50,
+            padding: 12,
+            backgroundColor: colors.errorContainer,
+            borderColor: colors.onErrorContainer,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderRadius: 5,
           }}>
-          <AppText
-            role="labelMediumEmphasized"
-            style={{color: colors.onSecondaryContainer}}>
-            {currentData.length}
-          </AppText>
-        </View>
+          <MaterialCommunityIcons name="alert-circle-outline" size={20} color={colors.onErrorContainer} />
+          <View style={{flex: 1}} accessibilityLiveRegion="polite">
+            <AppText role="labelLargeEmphasized" style={{color: colors.onErrorContainer}}>Couldn’t load source</AppText>
+            <AppText role="bodySmall" numberOfLines={2} style={{color: colors.onErrorContainer}}>{sourceFailure.reason}</AppText>
+          </View>
+          <AppText role="labelMediumEmphasized" style={{color: colors.onErrorContainer}}>Retry</AppText>
+        </TVFocusable>
+      )}
+      <View style={{marginTop: 22, paddingHorizontal: 20}}>
+        <SettingsSectionHeading
+          title="Available providers"
+          headerAction={
+            <AppText role="labelMediumEmphasized" style={{color: colors.primary, fontVariant: ['tabular-nums']}}>
+              {String(currentData.length).padStart(2, '0')}
+            </AppText>
+          }
+        />
       </View>
 
+      {bulkCandidates.length > 0 && (
+        <TVFocusable
+          testID="open-bulk-provider-install"
+          accessibilityRole="button"
+          accessibilityLabel="Bulk install providers"
+          disabled={!!installingProvider || !!updatingProvider || refreshing}
+          onPress={openBulk}
+          borderRadius={5}
+          style={{marginTop: 8, marginHorizontal: 20, minHeight: 48, paddingHorizontal: 14,
+            flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 5,
+            backgroundColor: colors.surfaceContainerHigh}}>
+          <MaterialCommunityIcons name="checkbox-multiple-marked-outline" size={22} color={primary}/>
+          <AppText role="labelLargeEmphasized" style={{color: colors.onSurface, flex: 1}}>Select providers to install</AppText>
+          <AppText role="labelMediumEmphasized" style={{color: primary}}>{bulkCandidates.length}</AppText>
+        </TVFocusable>
+      )}
+      {bulkSource && <BulkProviderInstaller source={bulkSource} available={availableProviders}
+        installed={installedProviders} onChanged={() => loadProviders()}
+        onClose={() => { bulkOpenRef.current = false; setBulkSource(null); loadProviders(); }} />}
       {/* Keep all TV focus targets attached; window phone cards. */}
       {isTV ? (
 <ScrollView

@@ -1055,19 +1055,19 @@ const SeasonListContent: React.FC<SeasonListProps> = ({
     };
   }, []);
 
-  // Coming back to Reva means the external player was closed or left, so the
+  // Coming back to Vega means the external player was closed or left, so the
   // torrent it streamed is released. Waiting for a background transition
   // first avoids releasing it before the player has even opened.
   useEffect(() => {
-    let leftReva = false;
+    let leftVega = false;
     const sub = AppState.addEventListener('change', state => {
       if (!externalPlaybackStartedRef.current) return;
       if (state === 'background') {
-        leftReva = true;
+        leftVega = true;
         return;
       }
-      if (state !== 'active' || !leftReva) return;
-      leftReva = false;
+      if (state !== 'active' || !leftVega) return;
+      leftVega = false;
       const hash = externalTorrentRef.current;
       externalTorrentRef.current = null;
       externalPlaybackStartedRef.current = false;

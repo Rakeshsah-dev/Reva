@@ -7,37 +7,37 @@ const PUBLISHED_RELEASE_ERROR =
 const getPlatformAssets = (artifactDirectory, platform) => {
   if (platform === 'android') {
     const apkName = readFileSync(path.join(artifactDirectory, 'apk-name.txt'), 'utf8').trim();
-    if (!/^reva-v[0-9][a-zA-Z0-9.+_-]*\.apk$/.test(apkName)) throw new Error('Invalid generated APK name');
+    if (!/^vega-v[0-9][a-zA-Z0-9.+_-]*\.apk$/.test(apkName)) throw new Error('Invalid generated APK name');
     return [
       {
         name: apkName,
-        file: 'reva-tv.apk',
+        file: 'vega-tv.apk',
         type: 'application/vnd.android.package-archive',
         isPrevious: item =>
-          item.name === apkName || item.name === 'reva-tv.apk' || /^reva-v.*\.apk$/.test(item.name),
+          item.name === apkName || item.name === 'vega-tv.apk' || /^vega-v.*\.apk$/.test(item.name),
       },
       {
-        name: 'reva-tv-playstore.aab',
+        name: 'vega-tv-playstore.aab',
         type: 'application/octet-stream',
-        isPrevious: item => item.name === 'reva-tv-playstore.aab',
+        isPrevious: item => item.name === 'vega-tv-playstore.aab',
       },
     ];
   }
   if (platform === 'ios') {
     const ipaName = readFileSync(path.join(artifactDirectory, 'ipa-name.txt'), 'utf8').trim();
-    if (!/^reva-v[0-9][a-zA-Z0-9.+_-]*-ios-unsigned\.ipa$/.test(ipaName)) {
+    if (!/^vega-v[0-9][a-zA-Z0-9.+_-]*-ios-unsigned\.ipa$/.test(ipaName)) {
       throw new Error('Invalid generated IPA name');
     }
     return [
       {
         name: ipaName,
-        file: 'reva-ios-unsigned.ipa',
+        file: 'vega-ios-unsigned.ipa',
         type: 'application/octet-stream',
         isPrevious: item =>
           item.name === ipaName ||
-          item.name === 'Reva-iOS-unsigned.ipa' ||
-          item.name === 'reva-ios-unsigned.ipa' ||
-          /^reva-v.*-ios.*\.ipa$/i.test(item.name),
+          item.name === 'Vega-iOS-unsigned.ipa' ||
+          item.name === 'vega-ios-unsigned.ipa' ||
+          /^vega-v.*-ios.*\.ipa$/i.test(item.name),
       },
     ];
   }

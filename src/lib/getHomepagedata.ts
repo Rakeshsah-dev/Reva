@@ -17,7 +17,7 @@ interface HomeLoadOptions {
   onCategory?: (data: HomePageData[]) => void;
 }
 
-// Only two visible-priority category jobs run at a time. Publish each result
+// Only three visible-priority category jobs run at a time. Publish each result
 // independently so a slow category does not hold every completed row hostage.
 export const getHomePageDataOptimized = async (
   activeProvider: Content['provider'],
@@ -82,7 +82,7 @@ export const getHomePageDataOptimized = async (
       publish();
     }
   };
-  await Promise.all(Array.from({length: Math.min(2, catalogs.length)}, worker));
+  await Promise.all(Array.from({length: Math.min(3, catalogs.length)}, worker));
   throwIfProviderAborted(signal);
   if (successes === 0) throw new Error('Failed to load any content categories');
   return rows;

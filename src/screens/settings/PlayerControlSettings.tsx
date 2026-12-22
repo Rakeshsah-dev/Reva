@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import React, {useCallback, useRef, useState} from 'react';
@@ -60,13 +61,13 @@ export default function PlayerControlSettings({navigation}: Props) {
         <View style={{flexDirection: 'row', alignItems: 'center', marginBottom: 12}}>
           <TVFocusable ref={backRef} onLayout={() => { const handle = findNodeHandle(backRef.current); if (handle) setBackHandle(handle); }}
             nextFocusDown={entryHandle} hasTVPreferredFocus={isTV} accessibilityLabel="Go back"
-            accessibilityRole="button" onPress={() => navigation.goBack()} borderRadius={22}
+            accessibilityRole="button" onPress={() => navigation.goBack()} borderRadius={5}
             style={{alignItems: 'center', height: 44, justifyContent: 'center', marginRight: 10, width: 44}}>
             <MaterialCommunityIcons name="arrow-left" size={28} color={colors.onBackground} />
           </TVFocusable>
-          <AppText role="headlineLargeEmphasized" className="text-m3-on-background" style={{flex: 1}}>
-            Control layout
-          </AppText>
+          <View style={{flex: 1}}>
+              <CopperSettingsHeading index="02" label="CONTROL ROOM" title="Control layout" />
+            </View>
         </View>
         <AppText role="bodyLarge" className="mb-7 mt-1 text-m3-on-surface-variant">
           Changes save automatically

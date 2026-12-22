@@ -3,7 +3,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {useNavigation, type CompositeNavigationProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import React, {useCallback, useMemo, useState} from 'react';
-import {FlatList, TouchableOpacity, View} from 'react-native';
+import {FlatList, Image, TouchableOpacity, View, useWindowDimensions} from 'react-native';
 import ReactNativeHapticFeedback, {
   HapticFeedbackTypes,
 } from 'react-native-haptic-feedback';
@@ -29,10 +29,12 @@ import {watchProgressStorage} from '../lib/storage';
 import {getAdultProviderValues} from '../lib/providers/adultProvider';
 import useContentStore from '../lib/zustand/contentStore';
 import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesStore';
+import useCopperHeroStore from '../lib/zustand/copperHeroStore';
 
 interface ContinueWatchingCardProps {
   item: ContinueWatchingItem;
   width?: number;
+  cinemaAccent?: string;
   selected?: boolean;
   selectionMode?: boolean;
   onOpen: (item: ContinueWatchingItem) => void;
@@ -41,7 +43,8 @@ interface ContinueWatchingCardProps {
 
 const ContinueWatchingCard = ({
   item,
-  width = 124,
+  width = isTV ? 124 : 138,
+  cinemaAccent,
   selected = false,
   selectionMode = false,
   onOpen,
@@ -54,11 +57,36 @@ const ContinueWatchingCard = ({
     (item.episode?.title && item.episode.title !== item.title
       ? item.episode.title
       : undefined);
-  const progressColor = useImageAccent(poster, colors.primary);
+  const progressColor = useImageAccent(cinemaAccent ? undefined : poster, cinemaAccent || colors.primary);
   const progress =
     item.duration > 0
       ? Math.min(100, Math.max(0, (item.position / item.duration) * 100))
       : 0;
+
+  if (cinemaAccent) {
+    const preview = item.background || poster;
+    return (
+      <TVFocusable accessibilityRole="button" accessibilityLabel={`${selectionMode ? 'Select' : 'Resume'} ${item.title}`}
+        accessibilityState={{selected}} onPress={() => onOpen(item)} onLongPress={() => onLongPress(item)}
+        focusBorderColor={cinemaAccent} borderRadius={6}
+        style={{width, minHeight: 76, padding: 6, alignItems: 'center', flexDirection: 'row', gap: 9,
+          borderRadius: 6, borderWidth: 1, borderColor: selected ? cinemaAccent : colors.outlineVariant,
+          backgroundColor: colors.surfaceContainer}}>
+        <View style={{width: 91, height: 59, borderRadius: 3, overflow: 'hidden', backgroundColor: colors.surfaceContainerHigh}}>
+          {preview ? <Image source={{uri: preview}} resizeMode="cover" resizeMethod="resize" style={{height: '100%', width: '100%'}} /> : null}
+        </View>
+        <View style={{flex: 1, minWidth: 0}}>
+          <AppText role="labelLargeEmphasized" numberOfLines={1} style={{color: colors.onSurface}}>{item.title}</AppText>
+          {episodeTitle ? <AppText role="labelSmall" numberOfLines={1} style={{color: colors.onSurfaceVariant}}>{episodeTitle}</AppText> : null}
+          <View style={{height: 3, backgroundColor: colors.surfaceContainerHighest, marginTop: 6}}>
+            <View style={{height: 3, width: `${progress}%`, backgroundColor: cinemaAccent}} />
+          </View>
+        </View>
+        <MaterialCommunityIcons name={selectionMode ? (selected ? 'checkbox-marked' : 'checkbox-blank-outline') : 'play-circle-outline'}
+          size={27} color={colors.onSurface} />
+      </TVFocusable>
+    );
+  }
 
   return (
     <View style={{width, overflow: 'visible'}}>
@@ -75,8 +103,8 @@ const ContinueWatchingCard = ({
       <View
         style={{
           backgroundColor: colors.surfaceContainerHighest,
-          borderRadius: 2,
-          height: 3,
+          borderRadius: 4,
+          height: 4,
           marginTop: selected ? 4 : 7,
           overflow: 'hidden',
           width: '100%',
@@ -84,7 +112,7 @@ const ContinueWatchingCard = ({
         <View
           style={{
             backgroundColor: progressColor,
-            height: 3,
+            height: 4,
             width: `${progress}%`,
           }}
         />
@@ -93,7 +121,9 @@ const ContinueWatchingCard = ({
   );
 };
 
-const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
+const ContinueWatching = ({localOnly = false, copperHome = false}: {localOnly?: boolean; copperHome?: boolean}) => {
+  const cinemaAccent = useCopperHeroStore(state => copperHome ? state.accent : undefined);
+  const {width: screenWidth} = useWindowDimensions();
   const colors = useM3Colors();
   const navigation = useNavigation<
     CompositeNavigationProp<
@@ -265,7 +295,7 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
   const isAllSelected = items.length > 0 && selectedIds.size === items.length;
 
   return (
-    <View style={{gap: 14, marginTop: 28}}>
+    <View style={{gap: cinemaAccent ? 8 : 14, marginTop: cinemaAccent ? 20 : 28}}>
       <View
         style={{
           alignItems: 'center',
@@ -317,7 +347,7 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
           <AppText
             role="titleLargeEmphasized"
             numberOfLines={1}
-            style={{color: colors.onBackground, flex: 1}}>
+            style={{color: colors.onBackground, flex: 1, ...(cinemaAccent ? {textTransform: 'uppercase' as const, letterSpacing: 2, fontSize: 17} : {})}}>
             Continue watching
           </AppText>
         )}
@@ -424,6 +454,7 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
         ) : null}
       </View>
 
+      {cinemaAccent ? <View pointerEvents="none" style={{height: 1, marginHorizontal: 20, backgroundColor: colors.outlineVariant}} /> : null}
       <FlatList
         initialNumToRender={isTV ? 10 : 6}
         windowSize={isTV ? 21 : 5}
@@ -442,6 +473,8 @@ const ContinueWatching = ({localOnly = false}: {localOnly?: boolean}) => {
         renderItem={({item}) => (
           <ContinueWatchingCard
             item={item}
+            cinemaAccent={cinemaAccent}
+            width={cinemaAccent ? (isTV ? 300 : Math.max(210, Math.min(330, screenWidth - 61))) : undefined}
             selected={selectedIds.has(item.id)}
             selectionMode={isSelectionMode}
             onOpen={handleCardPress}

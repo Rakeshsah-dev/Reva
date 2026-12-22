@@ -88,7 +88,7 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
           <TVFocusable
             accessibilityLabel="Close source picker"
             onPress={onDismiss}
-            borderRadius={14}
+            borderRadius={5}
             focusScale={1.1}
             style={{
               height: 40,
@@ -96,7 +96,7 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: colors.surfaceContainerHighest,
-              borderRadius: 14,
+              borderRadius: 5,
             }}>
             <MaterialCommunityIcons
               name="close"
@@ -118,7 +118,7 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
                 borderColor: isSelected
                   ? colors.primary
                   : colors.outlineVariant,
-                borderRadius: 16,
+                borderRadius: 5,
                 borderWidth: isSelected ? 2 : 1,
               }}>
               <TVFocusable
@@ -126,7 +126,7 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel={`Use ${source.author} source`}
                 onPress={() => onSelectSource(source)}
-                borderRadius={12}
+                borderRadius={5}
                 focusScale={1.02}
                 style={{
                   flex: 1,
@@ -179,7 +179,7 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
               <TVFocusable
                 accessibilityLabel={`Remove ${source.author} source`}
                 onPress={() => setTarget(source.author)}
-                borderRadius={14}
+                borderRadius={5}
                 focusScale={1.1}
                 style={{
                   height: 40,
@@ -188,7 +188,7 @@ export const SourcePickerModal: React.FC<SourcePickerModalProps> = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: colors.errorContainer,
-                  borderRadius: 14,
+                  borderRadius: 5,
                 }}>
                 <MaterialCommunityIcons
                   name="trash-can-outline"

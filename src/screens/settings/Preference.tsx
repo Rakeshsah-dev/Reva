@@ -1,3 +1,4 @@
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import {SettingsSearchAnchor} from '../../components/ui/SettingsSearchTarget';
 import {isExcludedQuality} from '../../lib/streamQuality';
 import ExternalAppPreference from './components/ExternalAppPreference';
@@ -148,7 +149,7 @@ const Preferences = ({navigation}: any) => {
               accessibilityLabel="Go back"
               accessibilityRole="button"
               onPress={() => navigation.goBack()}
-              borderRadius={22}
+              borderRadius={5}
               style={{
                 alignItems: 'center',
                 height: 44,
@@ -162,11 +163,9 @@ const Preferences = ({navigation}: any) => {
                 color={colors.onBackground}
               />
             </TVFocusable>
-            <AppText
-              role="headlineLargeEmphasized"
-              className="text-m3-on-background">
-              Preferences
-            </AppText>
+            <View style={{flex: 1}}>
+              <CopperSettingsHeading index="03" label="CONTROL ROOM" title="Preferences" />
+            </View>
           </View>
           <AppText
             role="bodyLarge"
@@ -258,7 +257,7 @@ const Preferences = ({navigation}: any) => {
             <SettingsSection title="Privacy">
               <SettingsSwitchRow
                 title="Usage and crash reports"
-                description="Help improve Reva with anonymous diagnostics"
+                description="Help improve Vega with anonymous diagnostics"
                 value={telemetryOptIn}
                 divider={false}
                 onValueChange={async next => {

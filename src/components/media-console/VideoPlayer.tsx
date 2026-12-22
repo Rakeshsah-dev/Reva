@@ -1,3 +1,4 @@
+import TwinReelsBuffering from '../player/TwinReelsBuffering';
 import {useSeekThumbnail} from '../../lib/hooks/useSeekThumbnail';
 import {playbackTimeline, clampTimelineSeek, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
 import AmbientBackground from './components/AmbientBackground';
@@ -54,7 +55,7 @@ const volumeWidth = 150;
 const iconOffset = 0;
 
 const AnimatedVideoPlayer = (
-  props: WithRequiredProperty<VideoPlayerProps, 'animations'>,
+  {copperCinema = false, copperStatusVisible, ...props}: WithRequiredProperty<VideoPlayerProps, 'animations'>,
 ) => {
   const {
     animations,
@@ -1104,6 +1105,7 @@ const AnimatedVideoPlayer = (
                   headerStatus={headerStatus}
                   headerRightInset={headerRightInset}
                   onLayout={onHeaderLayout}
+                  copperCinema={copperCinema}
                   controlAppearance={props.controlAppearance}
                   controlScale={controlScale}
                   panHandlers={volumePanResponder.panHandlers}
@@ -1118,7 +1120,7 @@ const AnimatedVideoPlayer = (
                   showControls={showControls}
                 />
                 {loading ? (
-                  <Loader color={seekColor} />
+                  copperCinema ? null : <Loader color={seekColor} />
                 ) : (
                   <PlayPause
                     controlScale={controlScale}
@@ -1128,7 +1130,8 @@ const AnimatedVideoPlayer = (
                     togglePlayPause={togglePlayPause}
                     resetControlTimeout={resetControlTimeout}
                     showControls={showControls}
-                    buffering={buffering}
+                    copperCinema={copperCinema}
+                    buffering={buffering && !copperCinema}
                     primaryColor={seekColor}
                   />
                 )}
@@ -1161,6 +1164,7 @@ const AnimatedVideoPlayer = (
                 <BottomControls
                   controlScale={controlScale}
                   seekbarScale={seekbarScale}
+                  copperCinema={copperCinema}
                   animations={animations}
                   panHandlers={seekPanResponder.panHandlers}
                   disableTimer={disableTimer}
@@ -1194,9 +1198,17 @@ const AnimatedVideoPlayer = (
             )}
           </>
         }
+        {copperCinema && (copperStatusVisible ?? !hideAllControlls) && (loading || buffering) && (
+          <TwinReelsBuffering
+            active
+            label={loading ? 'Loading video…' : 'Buffering…'}
+            offset={!loading && showControls ? -Math.max(58, (Platform.isTV ? 100 : 62) * controlScale) : 0}
+          />
+        )}
         {!hideAllControlls && !disablePlayPause && !disableSeekButtons && timeline.canSeek ? (
           <SeekControls
-            size={54 * controlScale}
+            copperCinema={copperCinema}
+            size={(copperCinema ? 42 : 54) * controlScale}
             seekSeconds={rewindTime}
             onPressRewind={rewind}
             onPressForward={forward}

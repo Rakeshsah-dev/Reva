@@ -1,7 +1,5 @@
 import React, {ReactNode, RefObject, useState} from 'react';
-import {Platform, StyleSheet, TouchableHighlight, TouchableHighlightProps, View} from 'react-native';
-import {BlurView} from 'expo-blur';
-import LinearGradient from 'react-native-linear-gradient';
+import {Platform, StyleSheet, TouchableHighlight, TouchableHighlightProps} from 'react-native';
 import {styles} from './styles';
 import {useTVFocusBorderColor} from '../../../lib/tv/useTVFocusBorderColor';
 
@@ -60,11 +58,9 @@ export const Control = ({
         callback && callback();
         resetControlTimeout && resetControlTimeout();
       }}
-      style={[styles.control, {overflow:'hidden', borderWidth:StyleSheet.hairlineWidth, borderColor:'rgba(255,255,255,0.22)'}, style, focusedStyle]}
+      style={[styles.control, style, focusedStyle]}
       {...props}>
-      {!Platform.isTV ? <BlurView pointerEvents="none" tint="dark" intensity={24} style={StyleSheet.absoluteFill} /> : null}
-      <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.14)','rgba(124,58,237,0.10)','rgba(5,5,16,0.18)']} locations={[0,0.55,1]} style={StyleSheet.absoluteFill} />
-      <View style={{zIndex:1}}>{children}</View>
+      {children}
     </TouchableHighlight>
   );
 };

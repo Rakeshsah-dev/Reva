@@ -169,6 +169,7 @@ allprojects {
       'AnimatedSplashPackage()',
       'EpisodeCheckPackage()',
       'TvCursorPackage()',
+      'RevaOpticalLensPackage()',
     ];
 
     for (const pkg of packagesToAdd) {

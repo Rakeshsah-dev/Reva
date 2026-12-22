@@ -10,7 +10,7 @@ jest.mock('../src/components/Skeleton', () => 'Skeleton');
 jest.mock('../src/lib/tv/useTVFocusBorderColor', () => ({useTVFocusBorderColor: () => '#fff'}));
 jest.mock('../src/lib/tv', () => ({isTV: false}));
 jest.mock('../src/lib/zustand/tvNavigationStore', () => ({__esModule: true, default: {getState: () => ({})}}));
-jest.mock('../src/components/tv', () => ({TVFocusable: 'Focusable'}));
+jest.mock('../src/components/tv', () => ({TVFocusable: 'Focusable', TVFocusGuide: 'FocusGuide'}));
 
 const synopsis = 'An imported series with a full synopsis. '.repeat(15);
 function ImportedSeries() {

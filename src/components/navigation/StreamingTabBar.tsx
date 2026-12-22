@@ -2,6 +2,7 @@ import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
 import React, {useState} from 'react';
 import {
   TouchableOpacity,
+  Platform,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -17,6 +18,8 @@ import AppText from '../ui/Text';
 import {AnimatedTabIcon, type AnimatedTabIconName} from './AnimatedTabIcon';
 import {isTabRouteOnSubpage, TAB_ROOT_SCREENS} from './FloatingTabBarInsetContext';
 import {GlassTabBar, type GlassTabItem} from './GlassTabBar';
+import CopperTabBar from './CopperTabBar';
+import useCopperHeroStore from '../../lib/zustand/copperHeroStore';
 import {isTV} from '../../lib/tv/constants';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 
@@ -250,7 +253,9 @@ const StreamingTabBar = ({
   const showLabels = useNavigationPreferencesStore(
     state => state.showTabBarLabels,
   );
-  const glass = glassEnabled && !isNavigationRail;
+  const copper = Platform.OS === 'android' && !isNavigationRail;
+  const glass = glassEnabled && !isNavigationRail && !copper;
+  const heroAccent = useCopperHeroStore(s => s.accent);
   const bottomBarPadding = Math.max(insets.bottom, 8);
   const activeTabKey = state.routes[state.index]?.key ?? null;
   const activeSubpage = useTabVisibilityStore(s => activeTabKey ? s.subpages[activeTabKey] : undefined);
@@ -320,6 +325,27 @@ const StreamingTabBar = ({
       }),
     [descriptors, state.routes],
   );
+
+  if (copper) {
+    const active = state.routes[state.index];
+    return (
+      <CopperTabBar
+        items={glassItems}
+        index={state.index}
+        inset={bottomBarPadding}
+        showLabels={showLabels}
+        hideOnKeyboard={Boolean(active && descriptors[active.key]?.options.tabBarHideOnKeyboard)}
+        hidden={hideGlassTabBarInSubpages && (activeSubpage ?? isTabRouteOnSubpage(active))}
+        track={glassEnabled}
+        heroAccent={heroAccent}
+        onPress={activateTab}
+        onLongPress={index => {
+          const route = state.routes[index];
+          if (route) navigation.emit({type: 'tabLongPress', target: route.key});
+        }}
+      />
+    );
+  }
 
   if (glass) {
     const activeRoute = state.routes[state.index];

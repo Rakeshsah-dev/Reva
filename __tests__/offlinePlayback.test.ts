@@ -149,6 +149,45 @@ describe('offline playback', () => {
     mockIfExists.mockResolvedValue(false);
   });
 
+  describe('Downloads Watch offline-only route', () => {
+    const episode = {
+      id: 'offline-1',
+      title: 'Episode 1',
+      link: 'content://downloads/my_downloads/42',
+      sourceLink: 'https://provider.example.com/show/ep1',
+    };
+    const routeParams = {offlineOnly: true, directUrl: episode.link, type: 'series'};
+
+    it('resolves the selected saved URI without querying a provider', async () => {
+      const onLocalStream = jest.fn();
+      const result = await fetchStreamList({
+        episode, routeParams, provider: 'testProvider', onLocalStream,
+      });
+      expect(result).toEqual([{link: episode.link, server: 'Downloaded', type: 'local'}]);
+      expect(onLocalStream).toHaveBeenCalledWith(result[0]);
+      expect(mockDownloadOutputExists).toHaveBeenCalledWith(episode.link);
+      expect(mockGetStream).not.toHaveBeenCalled();
+    });
+
+    it('reports a disappeared file without trying the original stream', async () => {
+      mockDownloadOutputExists.mockResolvedValue(false);
+      await expect(fetchStreamList({episode, routeParams, provider: 'testProvider'}))
+        .rejects.toThrow(/Downloaded file/);
+      expect(mockGetStream).not.toHaveBeenCalled();
+    });
+
+    it('does not substitute a sibling file, initial stream, or network URL', async () => {
+      const wrongEpisode = {...episode, id: 'offline-2', link: episode.sourceLink};
+      await expect(fetchStreamList({
+        episode: wrongEpisode,
+        routeParams: {...routeParams, initialStream: {link: episode.sourceLink}},
+        provider: 'testProvider',
+      })).rejects.toThrow(/Downloaded file/);
+      expect(mockDownloadOutputExists).not.toHaveBeenCalled();
+      expect(mockGetStream).not.toHaveBeenCalled();
+    });
+  });
+
   describe('resolveContinueWatchingOfflinePlayback', () => {
     const continueItem = {
       id: 'https://provider.example.com/show',

@@ -23,7 +23,6 @@ import {
   NavigationContainer,
   createNavigationContainerRef,
 } from '@react-navigation/native';
-import {BlurTargetView} from 'expo-blur';
 import {
   createBottomTabNavigator,
   type BottomTabBarProps,
@@ -35,6 +34,7 @@ import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import WebView from './screens/WebView';
 import SearchResults from './screens/SearchResults';
 // import DisableProviders from './screens/settings/DisableProviders';
+import About from './screens/settings/About';
 import {hideBootSplash, SPLASH_FALLBACK_HIDE_MS} from './lib/utils/bootSplash';
 import {SystemBars} from 'react-native-edge-to-edge';
 import {StatusBar} from 'expo-status-bar';
@@ -58,14 +58,12 @@ import DownloadedDetails from './screens/downloads/DownloadedDetails';
 import SubtitlePreference from './screens/settings/SubtitleSettings';
 import Extensions from './screens/settings/Extensions';
 import {
-  getAppConfigVersion,
   getEmbeddedAppExtra,
 } from './lib/appBuildConfig';
 import {settingsStorage, migrateWatchProgressFromCacheStorage} from './lib/storage';
 import {SettingsKeys} from './lib/storage/settingsKeys';
 import {syncParallelStreaming} from './lib/parallelStreaming';
 import {updateProvidersService} from './lib/services/UpdateProviders';
-import {checkStartupNotice} from './lib/services/startupNotice';
 import {
   refreshRemoteDefaults,
   shouldRefreshRemoteDefaults,
@@ -106,12 +104,6 @@ import {
   syncFromSharedFolder,
 } from './lib/sync/syncService';
 import StreamingTabBar from './components/navigation/StreamingTabBar';
-import LiquidBackground from './components/glass/LiquidBackground';
-import {
-  createTabBarOverlayStore,
-  TabBarOverlayOutlet,
-  TabBarOverlayPublisher,
-} from './components/navigation/TabBarOverlayHost';
 import {
   FloatingTabBarInsetContext,
   getGlassTabBarClearance,
@@ -232,6 +224,8 @@ export type RootStackParamList = {
     linkIndex: number;
     episodeList: EpisodeLink[];
     directUrl?: string;
+    /** Entered through Downloads: use only the saved file on this device. */
+    offlineOnly?: boolean;
     localContent?: boolean;
     externalVideo?: {mimeType: string};
     type: string;
@@ -273,6 +267,7 @@ export type SettingsStackParamList = {
   Settings: undefined;
   Appearance: SettingsSearchParams;
   DisableProviders: undefined;
+  About: SettingsSearchParams;
   Preferences: SettingsSearchParams;
   PlayerSettings: SettingsSearchParams;
   PlayerControlSettings: undefined;
@@ -602,6 +597,11 @@ function SettingsStackScreen() {
         name="DisableProviders"
         component={DisableProviders}
       /> */}
+      <SettingsStack.Screen
+        name="About"
+        component={About}
+        options={subpageOptions}
+      />
       <SettingsStack.Screen name="PlayerSettings" component={PlayerSettings} options={subpageOptions} />
       <SettingsStack.Screen name="PlayerControlSettings" component={PlayerControlSettings} options={subpageOptions} />
       <SettingsStack.Screen name="DataManagement" component={DataManagement} options={subpageOptions} />
@@ -659,7 +659,7 @@ function TabStack() {
     state => state.showTabBarLabels,
   );
   const floatingTabBarInset =
-    !isLargeScreen && glassTabBar
+    Platform.OS !== 'android' && !isLargeScreen && glassTabBar
       ? getGlassTabBarClearance(insets.bottom, showTabBarLabels)
       : 0;
   const screenOptions = useMemo(
@@ -677,18 +677,6 @@ function TabStack() {
     }),
     [isLargeScreen],
   );
-  const useAndroidBlurTarget = Platform.OS === 'android' && !isTV;
-  const useGlassOverlay = !isLargeScreen && glassTabBar;
-  const blurTargetRef = React.useRef<View>(null);
-  const [blurTarget, setBlurTarget] = useState<View | undefined>(undefined);
-  const [overlayStore] = useState(createTabBarOverlayStore);
-
-  useEffect(() => {
-    if (useAndroidBlurTarget && blurTargetRef.current) {
-      setBlurTarget(blurTargetRef.current);
-    }
-  }, [useAndroidBlurTarget]);
-
   const renderScreenLayout = useCallback(
     ({children, route, navigation}: TabScreenLayoutProps) => (
       <TabScreenInsetProvider
@@ -703,13 +691,8 @@ function TabStack() {
   );
 
   const renderTabBar = useCallback(
-    (props: BottomTabBarProps) =>
-      useAndroidBlurTarget && useGlassOverlay ? (
-        <TabBarOverlayPublisher store={overlayStore} tabBarProps={props} />
-      ) : (
-        <StreamingTabBar {...props} />
-      ),
-    [overlayStore, useAndroidBlurTarget, useGlassOverlay],
+    (props: BottomTabBarProps) => <StreamingTabBar {...props} />,
+    [],
   );
 
   const tabs = (
@@ -749,20 +732,7 @@ function TabStack() {
     </Tab.Navigator>
   );
 
-  if (!useAndroidBlurTarget) {
-    return tabs;
-  }
-
-  return (
-    <View style={{flex: 1}}>
-      <BlurTargetView ref={blurTargetRef} style={{flex: 1}}>
-        {tabs}
-      </BlurTargetView>
-      {useGlassOverlay ? (
-        <TabBarOverlayOutlet store={overlayStore} blurTarget={blurTarget} />
-      ) : null}
-    </View>
-  );
+  return tabs;
 }
 
 function ThemedAppShell({
@@ -800,8 +770,7 @@ function ThemedAppShell({
       <GlobalErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <GestureHandlerRootView
-            style={{flex: 1, backgroundColor: isDark ? '#050510' : colors.background}}>
-            {isDark ? <LiquidBackground /> : null}
+            style={{flex: 1, backgroundColor: colors.background}}>
             <NavigationContainer
               ref={navigationRef}
               onReady={onReady}
@@ -1054,12 +1023,7 @@ const App = () => {
     };
   }, []);
 
-  useEffect(() => {
-    const version = getAppConfigVersion();
-    if (!version) return;
-    const build = getEmbeddedAppExtra().startupNoticeBuild ?? 'standalone';
-    return scheduleWhenIdle(signal => checkStartupNotice(version, build, signal), 1800);
-  }, []);
+
 
   useEffect(() => subscribeSourceIntent(openAddSourceScreen), []);
   useEffect(() => subscribeVideoIntent(openVideoIntent), []);
@@ -1115,7 +1079,7 @@ const App = () => {
   );
 };
 
-export default function RevaApp() {
+export default function VegaApp() {
   return (
     <GlobalErrorBoundary startup>
       <App />

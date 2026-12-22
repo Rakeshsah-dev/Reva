@@ -15,10 +15,10 @@ export const Overlay = ({
       <LinearGradient
         pointerEvents="none"
         colors={[
-          'rgba(5, 5, 16, 0.82)',
-          'rgba(12, 9, 31, 0.18)',
-          'rgba(12, 9, 31, 0.24)',
-          'rgba(5, 5, 16, 0.88)',
+          'rgba(0, 0, 0, 0.78)',
+          'rgba(0, 0, 0, 0.22)',
+          'rgba(0, 0, 0, 0.22)',
+          'rgba(0, 0, 0, 0.84)',
         ]}
         locations={[0, 0.28, 0.68, 1]}
         style={StyleSheet.absoluteFill}

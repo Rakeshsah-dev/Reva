@@ -23,7 +23,7 @@ import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import {useTVFocusBorderColor} from '../../lib/tv/useTVFocusBorderColor';
 import {downloadOutputExists} from '../../lib/downloadDestination';
-import {settingsStorage} from '../../lib/storage';
+import {checkDownloadPlayback, isSavedDownloadPath} from '../../lib/player/downloadedPlayback';
 import {formatDownloadBytes} from '../../lib/downloadFormatting';
 import {
   groupCompletedDownloads,
@@ -191,17 +191,34 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
   );
 
   const playItem = async (item: DownloadItem) => {
-    const exists = await downloadOutputExists(item.filePath).catch(() => undefined);
-    if (exists === undefined) {
+    const readiness = await checkDownloadPlayback(
+      item.status,
+      item.filePath,
+      downloadOutputExists,
+    );
+    if (readiness === 'not-ready') {
+      showAppDialog({
+        title: 'Download not ready',
+        message: 'Only completed files on this device can be played offline.',
+        actions: [{label: 'OK'}],
+      });
+      return;
+    }
+    if (readiness === 'inaccessible') {
       showAppDialog({title: 'Unable to check download', message: 'The download folder could not be accessed. Check its permission and try again.', actions: [{label: 'OK'}]});
       return;
     }
-    if (!exists) {
+    if (readiness === 'missing') {
       markMissing(item.id);
+      showAppDialog({
+        title: 'Downloaded file missing',
+        message: 'Reva could not find the saved file on this device. Download it again to watch offline.',
+        actions: [{label: 'OK'}],
+      });
       return;
     }
     const playableItems = items.filter(
-      candidate => candidate.status === 'completed',
+      candidate => candidate.status === 'completed' && isSavedDownloadPath(candidate.filePath),
     );
     navigation.navigate('Player', {
       episodeList: playableItems.map(candidate => ({
@@ -222,7 +239,7 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
       },
       providerValue: item.provider || metadata.provider || 'vega',
       infoUrl: item.infoUrl || metadata.infoUrl,
-      alwaysCast: !isTV && settingsStorage.isAlwaysCastMode(),
+      offlineOnly: true,
     });
   };
 
@@ -244,7 +261,7 @@ const DownloadedFileDetails = ({navigation, route}: DownloadedDetailsProps) => {
   const backgroundImage =
     metadata.background ||
     metadata.poster ||
-    'https://placehold.jp/24/171717/ffffff/800x450.png?text=Reva';
+    'https://placehold.jp/24/171717/ffffff/800x450.png?text=Vega';
   const hasArtwork = !!(metadata.background || metadata.poster);
 
   return (

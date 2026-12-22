@@ -184,8 +184,8 @@ const TVSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
             flexDirection: 'row',
             alignItems: 'center',
             backgroundColor: tvFocused
-              ? 'rgba(0,229,255,0.13)'
-              : 'rgba(15,12,36,0.66)',
+              ? colors.surfaceContainerHigh
+              : colors.surfaceContainerLow,
             borderRadius: 999,
             borderWidth: tvFocused ? 2.5 : 1,
             borderColor: tvFocused ? tvFocusBorderColor : 'transparent',
@@ -361,8 +361,8 @@ const MobileComposeSearchField = forwardRef<ComposeSearchFieldHandle, MobileComp
           shape={Shape.Pill({})}
           textStyle={{fontSize: 16}}
           colors={{
-            focusedContainerColor: 'rgba(22,17,48,0.78)',
-            unfocusedContainerColor: 'rgba(13,11,31,0.62)',
+            focusedContainerColor: colors.surfaceContainerHigh,
+            unfocusedContainerColor: colors.surfaceContainerLow,
             focusedTextColor: colors.onSurface,
             unfocusedTextColor: colors.onSurface,
             cursorColor: colors.primary,
@@ -513,6 +513,8 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
             height: 56,
             width: '100%',
             borderRadius: 999,
+            borderWidth: 1,
+            borderColor: colors.outlineVariant,
             backgroundColor: colors.surfaceContainerLow,
             paddingHorizontal: 16,
             flexDirection: 'row',
@@ -560,6 +562,7 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
     }
 
     return (
+      <View style={{borderRadius: 999, borderWidth: 1, borderColor: colors.outlineVariant, overflow: 'hidden'}}>
       <MobileComposeSearchField
         ref={fieldRef}
         value={value}
@@ -570,6 +573,7 @@ const MobileSearchField = forwardRef<SearchFieldRef, SearchFieldProps>(
         placeholder={placeholder}
         onHostLayoutContent={handleHostLayoutContent}
       />
+      </View>
     );
   },
 );

@@ -109,4 +109,3 @@ google-services.json
 # iOS port generated output
 /artifacts/
 /dist-ios/
-!eas.json

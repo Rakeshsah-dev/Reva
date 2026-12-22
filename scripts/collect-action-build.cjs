@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const collectAndroidArtifact = (kind, destination) => {
-  const expectedPackage = 'com.rakesh.reva';
+  const expectedPackage = kind === 'apk' ? 'com.vega' : 'vega.app';
   const gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
   const packageMatch = gradle.match(/^\s*applicationId\s*(?:=\s*)?(["'])([^"']+)\1\s*;?\s*$/m);
   if (packageMatch?.[2] !== expectedPackage) {
@@ -21,13 +21,13 @@ const collectIosIpa = destination => {
   if (!/^[0-9][a-zA-Z0-9.+_-]*$/.test(String(version || ''))) {
     throw new Error(`Invalid package.json version: ${version}`);
   }
-  const source = path.join('artifacts', 'ios', 'Reva-iOS-unsigned.ipa');
+  const source = path.join('artifacts', 'ios', 'Vega-iOS-unsigned.ipa');
   if (!fs.existsSync(source) || !fs.statSync(source).size) {
     throw new Error(`Missing or empty iOS IPA: ${source}`);
   }
   fs.mkdirSync(path.dirname(destination), {recursive: true});
   fs.copyFileSync(source, destination);
-  fs.writeFileSync(path.join(path.dirname(destination), 'ipa-name.txt'), `reva-v${version}-ios-unsigned.ipa`);
+  fs.writeFileSync(path.join(path.dirname(destination), 'ipa-name.txt'), `vega-v${version}-ios-unsigned.ipa`);
 };
 
 const [kind, destination] = process.argv.slice(2);

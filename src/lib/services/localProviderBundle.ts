@@ -359,7 +359,7 @@ export const parseProviderBundleJson = (
     !Array.isArray(obj.providers)
   ) {
     throw new Error(
-      'This is a Vega-compatible backup file. Import it from Settings -> Backup & Restore.',
+      'This is a Vega backup file. Import it from Settings -> Backup & Restore.',
     );
   }
 

@@ -20,20 +20,20 @@ class ArtifactTest(unittest.TestCase):
     def fixture(self):
         return {
             'Info.plist': plistlib.dumps({
-                'CFBundleExecutable': 'Reva', 'CFBundleIdentifier': 'com.rakesh.reva',
-                'CFBundleShortVersionString': '5.7.0', 'CFBundleVersion': '1',
+                'CFBundleExecutable': 'Vega', 'CFBundleIdentifier': 'org.vega.ios',
+                'CFBundleShortVersionString': '5.5.2', 'CFBundleVersion': '1',
                 'MinimumOSVersion': '16.4', 'UIBackgroundModes': ['audio'],
                 'LSApplicationQueriesSchemes': ['vlc-x-callback', 'infuse']}),
-            'Reva': artifact.MACHO[0] + b' RCTVideo VegaIOS ProviderHttpModule VegaHLS ',
+            'Vega': artifact.MACHO[0] + b' RCTVideo VegaIOS ProviderHttpModule VegaHLS ',
             'main.jsbundle': b'fixture-bytecode',
             'Frameworks/Test.framework/Info.plist': plistlib.dumps({'MinimumOSVersion': '16.4'})}
 
     def inspect(self, files, manifest=False):
-        return artifact.inspect(files, COMMIT, 'com.rakesh.reva', '5.7.0', manifest)
+        return artifact.inspect(files, COMMIT, 'org.vega.ios', '5.5.2', manifest)
 
     def test_required_native_marker_must_be_in_binary(self):
         files = self.fixture()
-        files['Reva'] = artifact.MACHO[0] + b'RCTVideo'
+        files['Vega'] = artifact.MACHO[0] + b'RCTVideo'
         files['decoy.txt'] = b'VegaIOS ProviderHttpModule VegaHLS'
         self.assertEqual(3, len(self.inspect(files)[1]))
 
@@ -71,12 +71,12 @@ class ArtifactTest(unittest.TestCase):
     def test_stamp_zip_verify_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            app = root / 'Payload/Reva.app'
+            app = root / 'Payload/Vega.app'
             for name, data in self.fixture().items():
                 path = app / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
-            common = ['--commit', COMMIT, '--bundle-id', 'com.rakesh.reva', '--version', '5.7.0',
+            common = ['--commit', COMMIT, '--bundle-id', 'org.vega.ios', '--version', '5.5.2',
                       '--report', str(root / 'report.json')]
             subprocess.run([sys.executable, str(SCRIPT), 'stamp', str(app), *common],
                            check=True, stdout=subprocess.DEVNULL)

@@ -1,0 +1,6 @@
+Copper Cinema UI with immersive swipeable hero and automatic artwork colors.
+Faster cached Home loading and progressive categories.
+Provider Manager: select all and bulk install, progress and retry.
+Completed downloads play offline.
+Redesigned player and Twin Reels buffering indicator.
+Smaller signed ARM64 APK alongside universal.

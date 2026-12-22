@@ -31,14 +31,14 @@ if [[ "$stage" == all || "$stage" == archive ]]; then
 mkdir -p artifacts/ios
 workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
 if [[ -z "$workspace" ]]; then echo 'The iOS workspace was not generated.' >&2; exit 1; fi
-scheme=${IOS_SCHEME:-Reva}
+scheme=${IOS_SCHEME:-Vega}
 xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' \
-  -archivePath "$PWD/artifacts/ios/Reva.xcarchive" \
+  -archivePath "$PWD/artifacts/ios/Vega.xcarchive" \
   -resultBundlePath "$PWD/artifacts/ios/archive.xcresult" \
   archive CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
   | tee artifacts/ios/xcodebuild.log
-app=$(find artifacts/ios/Reva.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)
+app=$(find artifacts/ios/Vega.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)
 if [[ -z "$app" ]]; then echo 'Archive contains no application.' >&2; exit 1; fi
 python3 scripts/ios/verify-playback.py "$app"
 resolved=$(find ios -path '*/swiftpm/Package.resolved' -print -quit)
@@ -49,12 +49,12 @@ mkdir -p "$package_dir/Payload"
 cp -R "$app" "$package_dir/Payload/"
 source_commit=$(git rev-parse HEAD)
 expected_version=$(node -p "require('./app.config.js')().expo.version")
-artifact_args=(--commit "$source_commit" --bundle-id "${IOS_BUNDLE_IDENTIFIER:-com.rakesh.reva}" --version "$expected_version")
+artifact_args=(--commit "$source_commit" --bundle-id "${IOS_BUNDLE_IDENTIFIER:-org.vega.ios}" --version "$expected_version")
 python3 scripts/ios/verify-artifact.py stamp "$package_dir/Payload/$(basename "$app")" \
   "${artifact_args[@]}" --report artifacts/ios/artifact-preflight.json
-ditto -c -k --sequesterRsrc --keepParent "$package_dir/Payload" artifacts/ios/Reva-iOS-unsigned.ipa
-python3 scripts/ios/verify-artifact.py verify artifacts/ios/Reva-iOS-unsigned.ipa \
+ditto -c -k --sequesterRsrc --keepParent "$package_dir/Payload" artifacts/ios/Vega-iOS-unsigned.ipa
+python3 scripts/ios/verify-artifact.py verify artifacts/ios/Vega-iOS-unsigned.ipa \
   "${artifact_args[@]}" --report artifacts/ios/artifact-verification.json
-shasum -a 256 artifacts/ios/Reva-iOS-unsigned.ipa > artifacts/ios/SHA256SUMS.txt
-echo 'Created artifacts/ios/Reva-iOS-unsigned.ipa. Sign it before installation.'
+shasum -a 256 artifacts/ios/Vega-iOS-unsigned.ipa > artifacts/ios/SHA256SUMS.txt
+echo 'Created artifacts/ios/Vega-iOS-unsigned.ipa. Sign it before installation.'
 fi

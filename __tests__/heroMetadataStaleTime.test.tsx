@@ -13,7 +13,7 @@ jest.mock('../src/lib/storage', () => ({
 jest.mock('../src/lib/getHomepagedata', () => ({getHomePageData: jest.fn()}));
 jest.mock('../src/lib/zustand/contentStore', () => ({}));
 
-import {useHeroMetadata} from '../src/lib/hooks/useHomePageData';
+import {getRandomHeroPosts, clearHeroCache, useHeroMetadata} from '../src/lib/hooks/useHomePageData';
 
 const heroA = 'https://example.com/a';
 const heroB = 'https://example.com/b';
@@ -68,4 +68,19 @@ describe('useHeroMetadata', () => {
     await flush();
     client.clear();
   });
+});
+
+
+it('fills the hero carousel progressively without replacing the first selection', () => {
+  clearHeroCache('progressive-fixture');
+  const one = {title:'First', link:'1', image:'first-poster'};
+  const row = {title:'One', filter:'one', Posts:[one]};
+  const first = getRandomHeroPosts([row], 'progressive-fixture');
+  expect(first).toEqual([one]);
+  const more = {title:'Two', filter:'two', Posts:[2,3,4,5].map(i => ({title:String(i),link:String(i),image:String(i)}))};
+  const filled = getRandomHeroPosts([row, more], 'progressive-fixture');
+  expect(filled).toHaveLength(4);
+  expect(filled[0]).toBe(one);
+  expect(getRandomHeroPosts([row, more], 'progressive-fixture')).toEqual(filled);
+  clearHeroCache('progressive-fixture');
 });

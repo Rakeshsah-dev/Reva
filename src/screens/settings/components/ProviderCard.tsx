@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Image,
   Text,
+  StyleSheet,
   View,
 } from 'react-native';
 import {TVFocusable} from '../../../components/tv';
@@ -70,45 +71,50 @@ const ProviderCard = ({
   return (
     <View
       style={{
-        marginHorizontal: 16,
-        marginBottom: 12,
-        overflow: 'hidden',
-        backgroundColor: colors.surfaceContainerHigh,
+        marginHorizontal: 20,
+        marginBottom: 10,
+        overflow: isTV ? 'visible' : 'hidden',
+        backgroundColor: colors.surfaceContainerLow,
         borderColor: isCardFocused
           ? focusBorderColor
           : active && !isTV
             ? colors.primary
             : colors.outlineVariant,
-        borderRadius: 24,
-        borderWidth: isCardFocused ? 3 : active && !isTV ? 2 : 1,
+        borderRadius: 5,
+        borderWidth: isCardFocused ? 2 : StyleSheet.hairlineWidth,
+        borderLeftWidth: active ? 3 : isCardFocused ? 2 : StyleSheet.hairlineWidth,
+        borderLeftColor: active && !isCardFocused ? primary : undefined,
         transform: [{scale: isCardFocused && !isTV ? 1.02 : 1}],
       }}>
       {/* Header section - Focusable on TV if installed to activate */}
       <TVFocusable
         disabled={!installed}
+        accessibilityState={{disabled: !installed, selected: active}}
+        accessibilityLabel={installed ? `Use ${provider.display_name || provider.value}` : undefined}
         onFocus={() => setIsCardFocused(true)}
         onBlur={() => setIsCardFocused(false)}
         onPress={onActivate}
         showFocusBorder={false}
         focusScale={1.01}
-        borderRadius={24}
+        borderRadius={5}
         style={{
           width: '100%',
           flexDirection: 'row',
           alignItems: 'center',
-          padding: 16,
+          paddingHorizontal: 14,
+          paddingVertical: 12,
         }}>
         <View
           style={{
-            height: 56,
-            width: 56,
+            height: 46,
+            width: 46,
             alignItems: 'center',
             justifyContent: 'center',
             overflow: 'hidden',
             backgroundColor: active
               ? colors.primary
               : colors.surfaceContainerHighest,
-            borderRadius: 18,
+            borderRadius: 5,
           }}>
           {provider.icon ? (
             <Image
@@ -120,7 +126,7 @@ const ProviderCard = ({
           ) : (
             <MaterialCommunityIcons
               name="web"
-              size={32}
+              size={24}
               color={active ? colors.onPrimary : colors.onSurface}
             />
           )}
@@ -150,6 +156,7 @@ const ProviderCard = ({
                   marginLeft: 8,
                   fontSize: 12,
                   fontWeight: '600',
+                  fontVariant: ['tabular-nums'],
                   color: colors.onSurfaceVariant,
                   flexShrink: 0,
                 }}>
@@ -163,7 +170,7 @@ const ProviderCard = ({
                 accessibilityLabel={`Update ${provider.display_name}`}
                 disabled={updating}
                 onPress={onUpdate}
-                borderRadius={14}
+                borderRadius={5}
                 focusScale={1.15}
                 style={{
                   marginLeft: 8,
@@ -172,7 +179,7 @@ const ProviderCard = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   backgroundColor: colors.primary,
-                  borderRadius: 14,
+                  borderRadius: 5,
                 }}>
                 {updating ? (
                   <ActivityIndicator size="small" color={colors.onPrimary} />
@@ -220,7 +227,7 @@ const ProviderCard = ({
       <View
         style={{
           marginHorizontal: 16,
-          height: 1,
+          height: StyleSheet.hairlineWidth,
           backgroundColor: colors.outlineVariant,
         }}
       />
