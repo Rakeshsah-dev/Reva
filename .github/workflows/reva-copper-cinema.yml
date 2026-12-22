@@ -63,7 +63,11 @@ jobs:
           export MYAPP_UPLOAD_STORE_FILE="$RUNNER_TEMP/reva-release.keystore"
           cd android
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain :app:assembleRelease \
+          free -h
+          export GRADLE_OPTS="-Xmx1024m"
+          ./gradlew --no-daemon --console=plain --max-workers=2 \
+            '-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8' \
+            :app:assembleRelease \
             -Pandroid.injected.signing.store.file="$MYAPP_UPLOAD_STORE_FILE" \
             -Pandroid.injected.signing.store.password="$MYAPP_UPLOAD_STORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$MYAPP_UPLOAD_KEY_ALIAS" \
