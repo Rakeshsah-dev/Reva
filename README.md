@@ -24,31 +24,19 @@ If you already have Reva, install the APK as an update. If Android reports a sig
 
 ## Screenshots
 
-
-Actual Android captures from the previous **5.7.0 Liquid Glass** release; these illustrate functionality, not the new Copper Cinema layout. Select any screenshot to open it at full size.
-
+**Copper Cinema · 5.8.2** — actual Android captures. Select a screenshot to open it at full size.
 
 <table>
+  <tr><th>Browse catalogue</th><th>Title details</th><th>Downloads</th><th>Settings</th></tr>
   <tr>
-    <th>Home</th><th>Title details</th><th>Source picker</th><th>Settings</th>
-  </tr>
-  <tr>
-    <td><a href="assets/reva-screen-home.jpg"><img src="assets/reva-screen-home.jpg" width="165" alt="Reva Home with a featured carousel and Continue watching" /></a></td>
-    <td><a href="assets/reva-screen-details.jpg"><img src="assets/reva-screen-details.jpg" width="165" alt="Title details with synopsis, Save and Resume controls" /></a></td>
-    <td><a href="assets/reva-screen-sources.jpg"><img src="assets/reva-screen-sources.jpg" width="165" alt="The Reva source chooser over the home screen" /></a></td>
-    <td><a href="assets/reva-screen-settings.jpg"><img src="assets/reva-screen-settings.jpg" width="165" alt="Reva settings with search and provider management" /></a></td>
+    <td><a href="assets/screenshots/5.8.2/catalogue.jpg"><img src="assets/screenshots/5.8.2/catalogue.jpg" width="180" alt="Latest, Movies and Web Series rows" /></a></td>
+    <td><a href="assets/screenshots/5.8.2/details.jpg"><img src="assets/screenshots/5.8.2/details.jpg" width="180" alt="Copper Cinema title details and playback action bar" /></a></td>
+    <td><a href="assets/screenshots/5.8.2/downloads.jpg"><img src="assets/screenshots/5.8.2/downloads.jpg" width="180" alt="Download progress and connection details" /></a></td>
+    <td><a href="assets/screenshots/5.8.2/settings.jpg"><img src="assets/screenshots/5.8.2/settings.jpg" width="180" alt="Copper Cinema control room and provider manager" /></a></td>
   </tr>
 </table>
 
-
-**Landscape player** · Audio and subtitle controls, picture-in-picture and playback speed
-
-
-<a href="assets/reva-screen-player.jpg"><img src="assets/reva-screen-player.jpg" width="720" alt="Reva landscape player with seeking, audio, subtitles and picture-in-picture controls" /></a>
-
-
-The titles and sources shown are examples from the capture device, not content supplied with Reva.
-
+The titles and sources shown are examples from the user's configured sources. Reva does not provide or host the illustrated media.
 
 ## Features
 

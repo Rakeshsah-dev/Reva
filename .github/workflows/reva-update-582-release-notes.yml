@@ -1,0 +1,28 @@
+name: Update Reva 5.8.2 release notes
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/reva-update-582-release-notes.yml'
+permissions:
+  contents: write
+concurrency:
+  group: reva-582-release-notes
+  cancel-in-progress: false
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update existing public release notes only
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v5.8.2" | jq -e '.id == 492386789 and .draft == false and .target_commitish == "f4e8116e971a6dc28b08b7ec745653f17db6fff1"'
+          gh release edit v5.8.2 --repo "$GITHUB_REPOSITORY" --notes-file docs/releases/5.8.2.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v5.8.2" | jq -e '.id == 492386789 and (.body | contains("assets/screenshots/5.8.2/catalogue.jpg")) and ([.assets[].id] | sort) == [920110939,920110940,920110944]'

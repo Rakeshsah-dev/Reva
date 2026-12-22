@@ -11,6 +11,20 @@ All notable changes to Reva by Rakesh are recorded here. Release versions below 
 - Load up to three categories concurrently and avoid repeatedly normalizing unchanged rows.
 - Distribute a smaller signed ARM64 APK (61.8 MB) alongside the universal APK (90.3 MB).
 
+### Screenshots
+
+Actual Reva 5.8.2 Android captures.
+
+<table>
+  <tr><th>Browse catalogue</th><th>Title details</th><th>Downloads</th><th>Settings</th></tr>
+  <tr>
+    <td><a href="assets/screenshots/5.8.2/catalogue.jpg"><img src="assets/screenshots/5.8.2/catalogue.jpg" width="180" alt="Latest, Movies and Web Series rows" /></a></td>
+    <td><a href="assets/screenshots/5.8.2/details.jpg"><img src="assets/screenshots/5.8.2/details.jpg" width="180" alt="Copper Cinema title details and playback action bar" /></a></td>
+    <td><a href="assets/screenshots/5.8.2/downloads.jpg"><img src="assets/screenshots/5.8.2/downloads.jpg" width="180" alt="Download progress and connection details" /></a></td>
+    <td><a href="assets/screenshots/5.8.2/settings.jpg"><img src="assets/screenshots/5.8.2/settings.jpg" width="180" alt="Copper Cinema control room and provider manager" /></a></td>
+  </tr>
+</table>
+
 ### Verification
 - 72 focused tests passed; both APK signatures, package identity, JavaScript bundle and FFmpeg ABIs verified.
 - Provider response time and thumbnail availability vary. Comprehensive physical-device and Android TV runtime testing remains unverified.
