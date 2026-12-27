@@ -157,7 +157,7 @@ const upstreamConfig = () => {
       slug: 'vega',
       version: process.env.VEGA_NIGHTLY_DATE
         ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
-        : appVersion,
+        : '5.8.3-experimental.1',
       runtimeVersion: '5.6.1-native.1',
       updates: {
         enabled: true,
@@ -182,7 +182,7 @@ const upstreamConfig = () => {
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 233,
+        versionCode: 234,
         permissions: [
           'FOREGROUND_SERVICE',
           'FOREGROUND_SERVICE_DATA_SYNC',

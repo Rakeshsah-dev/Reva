@@ -209,6 +209,7 @@ export type HomeStackParamList = {
 };
 
 export type RootStackParamList = {
+  Flicks: undefined;
   TabStack:
     | {
         screen?: keyof TabStackParamList;
@@ -780,6 +781,11 @@ function ThemedAppShell({
                 screenListeners={navigationWorkListeners}
                 screenOptions={rootStackScreenOptions}>
                 <Stack.Screen name="TabStack" component={TabStack} />
+                <Stack.Screen
+                  name="Flicks"
+                  getComponent={() => require('./screens/home/Reels').default}
+                  options={{freezeOnBlur: false, animation: 'slide_from_bottom', orientation: isTV ? 'landscape' : 'portrait', contentStyle: {backgroundColor: '#121517'}}}
+                />
                 <Stack.Screen
                   name="Player"
                   component={Player}

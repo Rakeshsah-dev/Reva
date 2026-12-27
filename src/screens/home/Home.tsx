@@ -52,6 +52,7 @@ import {isLightHex, mixHex} from '../../theme/seeds';
 import useCopperHeroStore from '../../lib/zustand/copperHeroStore';
 import CopperProviderWheel from './components/CopperProviderWheel';
 import ContinueWatching from '../../components/ContinueWatching';
+import FlicksEntry from './components/FlicksEntry';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {isTV} from '../../lib/tv/constants';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
@@ -513,6 +514,9 @@ const Home = ({navigation}: Props) => {
                     onOpenDrawer={openProviderWheel}
                   />
                   {showContinueWatching && <ContinueWatching copperHome />}
+                  <FlicksEntry onPress={() =>
+                    navigation.getParent()?.getParent<NativeStackScreenProps<RootStackParamList>['navigation']>()?.navigate('Flicks')
+                  } />
                 </>
               }
               ListFooterComponent={
