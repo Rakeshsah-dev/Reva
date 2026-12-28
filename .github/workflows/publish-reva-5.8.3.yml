@@ -1,0 +1,98 @@
+name: Publish signed Reva 5.8.3 APKs
+on:
+  push:
+    branches: [publish-reva-5.8.3]
+    paths: ['.github/workflows/publish-reva-5.8.3.yml']
+
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-reva-5.8.3
+
+jobs:
+  publish:
+    if: github.repository == 'Rakeshsah-dev/Reva'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: '52296496180'
+      BUILD_SHA: 'a3853e4b3090a9988d36d4b62c4f6645f414c108'
+      TAG: v5.8.3
+      ARM: Reva-Copper-Cinema-5.8.3-arm64.apk
+      UNIVERSAL: Reva-Copper-Cinema-5.8.3-universal.apk
+    steps:
+      - name: Check the build and the previous release
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$BUILD_SHA" '
+            .head_sha == $sha and .head_branch == "reva-provider-compat-601"
+            and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GH_REPO/releases/latest" | jq -e '.tag_name == "v5.8.2"'
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" | jq -e 'length == 0'
+          gh api --paginate "repos/$GH_REPO/releases" | jq -se --arg tag "$TAG" '
+            all(.[][]; .tag_name != $tag)'
+
+      - name: Retrieve and verify the two signed APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in arm64 universal; do
+            gh run download "$RUN_ID" --name "Reva-Copper-Cinema-Candidate-$arch" --dir .
+          done
+          cat > SHA256SUMS.txt <<'HASHES'
+          521bcfd1169206825e9f82a830cc05edd01893a3352971630cc6a71bff6d44bf  Reva-Copper-Cinema-5.8.3-arm64.apk
+          7353b7eae7f12586e97d120af3c8b9e05afce6fa5091b75811fba693557a4860  Reva-Copper-Cinema-5.8.3-universal.apk
+          HASHES
+          sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Stage the verified files and publish after checking every asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          Reva 5.8.3 adds support for newer provider formats used by Vega 6.0.1. The Copper Cinema layout stays the same. This release excludes experimental Flicks.
+
+          ### Download one APK
+
+          | File | Choose this for | Size |
+          | --- | --- | --- |
+          | [ARM64](https://github.com/Rakeshsah-dev/Reva/releases/download/v5.8.3/Reva-Copper-Cinema-5.8.3-arm64.apk) | Most modern Android phones and tablets | 61.8 MB |
+          | [Universal](https://github.com/Rakeshsah-dev/Reva/releases/download/v5.8.3/Reva-Copper-Cinema-5.8.3-universal.apk) | 32-bit or 64-bit ARM devices, including older Android TV boxes | 90.3 MB |
+
+          Open the APK to update your existing Reva installation. Both builds use the same signing certificate as 5.8.2 and the package `com.rakesh.reva` (version code 235).
+
+          ### Provider changes
+
+          - Read both list and object manifests, including source metadata and declared provider capabilities.
+          - Support providers that handle browsing and search through their catalogue module.
+          - Keep non-streaming entries in Provider Manager and show streaming providers on Home.
+
+          Provider-specific version and permission requirements still apply. Support varies by provider.
+
+          ### Verification
+
+          Both builds passed TypeScript checks, 101 focused tests and Android checks for the signature, package, bundled JavaScript and native libraries. SHA-256 checksums are included in `SHA256SUMS.txt`.
+
+          [Source](https://github.com/Rakeshsah-dev/Reva/tree/a3853e4b3090a9988d36d4b62c4f6645f414c108) · [Build and checks](https://github.com/Rakeshsah-dev/Reva/actions/runs/52296496180) · [Compatibility details](https://github.com/Rakeshsah-dev/Reva/blob/a3853e4b3090a9988d36d4b62c4f6645f414c108/REVA-PROVIDER-COMPATIBILITY.md)
+
+          Reva builds on [Vega](https://github.com/vega-org/vega-app) under the [PolyForm Noncommercial License 1.0.0](https://github.com/Rakeshsah-dev/Reva/blob/a3853e4b3090a9988d36d4b62c4f6645f414c108/LICENSE). See the [required notice](https://github.com/Rakeshsah-dev/Reva/blob/a3853e4b3090a9988d36d4b62c4f6645f414c108/NOTICE) and [third-party licenses](https://github.com/Rakeshsah-dev/Reva/tree/a3853e4b3090a9988d36d4b62c4f6645f414c108/licenses).
+          NOTES
+          gh release create "$TAG" "$ARM" "$UNIVERSAL" SHA256SUMS.txt \
+            --draft --target "$BUILD_SHA" --notes-file notes.md \
+            --title "Reva by Rakesh 5.8.3 · Copper Cinema"
+          gh release view "$TAG" --json isDraft,targetCommitish,assets |
+            jq -e --arg sha "$BUILD_SHA" --arg a "$ARM" --arg u "$UNIVERSAL" '
+              .isDraft and .targetCommitish == $sha and (.assets | length == 3)
+              and any(.assets[]; .name == $a and .size == 61779702)
+              and any(.assets[]; .name == $u and .size == 90316159)
+              and any(.assets[]; .name == "SHA256SUMS.txt" and .size > 0)'
+          gh release download "$TAG" --dir verify
+          for asset in "$ARM" "$UNIVERSAL" SHA256SUMS.txt; do
+            cmp "$asset" "verify/$asset"
+          done
+          (cd verify && sha256sum --check --strict SHA256SUMS.txt)
+          gh release edit "$TAG" --draft=false --latest
+          gh release view "$TAG" --json url,tagName,isDraft,assets
