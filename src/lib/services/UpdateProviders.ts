@@ -3,6 +3,7 @@ import {extensionManager} from './ExtensionManager';
 import {settingsStorage} from '../storage';
 import {notificationService} from './Notification';
 import useContentStore from '../zustand/contentStore';
+import {scheduleWhenIdle} from '../performance/idleWork';
 
 export interface UpdateInfo {
   provider: ProviderExtension;
@@ -13,6 +14,7 @@ export interface UpdateInfo {
 
 class UpdateProvidersService {
   private isUpdating = false;
+  private cancelStartupCheck?: () => void;
   private updateCheckInterval: NodeJS.Timeout | null = null;
   private readonly updateCheckIntervalMs = 6 * 60 * 60 * 1000;
 
@@ -53,7 +55,7 @@ class UpdateProvidersService {
   async checkForUpdates(force = true): Promise<UpdateInfo[]> {
     try {
       // Ensure legacy users are migrated before running update checks.
-      await extensionManager.initialize();
+      await extensionManager.initialize(false);
 
       const installedProviders = this.ensureInstalledProvidersHaveSource(
         extensionStorage.getInstalledProviders(),
@@ -259,10 +261,14 @@ class UpdateProvidersService {
       clearInterval(this.updateCheckInterval);
     }
 
-    // Check immediately.
-    this.checkForUpdatesAndAutoUpdate().catch(error => {
-      console.warn('Automatic provider update check failed:', error);
-    });
+    // Delay non-interactive manifest refresh until Home has a chance to render.
+    // Manual checks still run immediately.
+    this.cancelStartupCheck?.();
+    this.cancelStartupCheck = scheduleWhenIdle(() => {
+      return this.checkForUpdatesAndAutoUpdate().then(() => undefined).catch(error => {
+        console.warn('Automatic provider update check failed:', error);
+      });
+    }, 2000);
 
     // Continue checking periodically in the background.
     this.updateCheckInterval = setInterval(() => {
@@ -276,6 +282,8 @@ class UpdateProvidersService {
    * Stop automatic update checking
    */
   stopAutomaticUpdateCheck(): void {
+    this.cancelStartupCheck?.();
+    this.cancelStartupCheck = undefined;
     if (this.updateCheckInterval) {
       clearInterval(this.updateCheckInterval);
       this.updateCheckInterval = null;

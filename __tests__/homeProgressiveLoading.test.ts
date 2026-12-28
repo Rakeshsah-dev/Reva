@@ -80,3 +80,13 @@ it('does not start or publish further categories after switching away', async ()
   expect(providerManager.getPosts).toHaveBeenCalledTimes(3);
   expect(publish).toHaveBeenCalledTimes(1);
 });
+
+it('shares identical filter requests while retaining each original row title', async () => {
+  (providerManager.getPosts as jest.Mock).mockResolvedValue([{title:'Sample',link:'sample',image:''}]);
+  const rows = await getHomePageData(provider, new AbortController().signal, {
+    catalogs: [{title:'First',filter:'same'}, {title:'Again',filter:'same'}, {title:'Different',filter:'other'}],
+  });
+  expect(providerManager.getPosts).toHaveBeenCalledTimes(2);
+  expect(rows.map(row=>row.title)).toEqual(['First','Again','Different']);
+  expect(rows[0].Posts).toBe(rows[1].Posts);
+});

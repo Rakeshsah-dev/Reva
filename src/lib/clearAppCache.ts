@@ -1,6 +1,7 @@
 import * as RNFS from '@dr.pogodin/react-native-fs';
 import {cache as imageColorsCache} from 'react-native-image-colors';
 import {queryClient} from './client';
+import {clearRecentSearchResults} from './search/searchResultCache';
 import {clearHeroCache} from './hooks/useHomePageData';
 import {clearImageAccentCache} from './imageAccent';
 import {clearDownloadedVideoThumbnailMemoryCache} from './downloadThumbnailCache';
@@ -75,6 +76,7 @@ export const clearAppCache = async (): Promise<void> => {
   clearImageAccentCache();
   clearDownloadedVideoThumbnailMemoryCache();
   clearHeroCache();
+  clearRecentSearchResults();
   await clearFilesystemCache();
   await clearTorrentStreamCache();
 };

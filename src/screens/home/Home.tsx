@@ -19,6 +19,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import {FlashList} from '@shopify/flash-list';
 import Slider from '../../components/Slider';
 import RevaHomeHeader from '../../components/RevaHomeHeader';
+import {supportsBrowsing} from '../../lib/providers/compatibility';
 import {useBrowsingProvider, useVisibleInstalledProviders} from '../../lib/hooks/useVisibleProviders';
 import useTitlePreviewStore from '../../lib/zustand/titlePreviewStore';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
@@ -185,7 +186,8 @@ const Home = ({navigation}: Props) => {
     },
     [commitPendingProvider],
   );
-  const installedProviders = useVisibleInstalledProviders();
+  const visibleProviders = useVisibleInstalledProviders();
+  const installedProviders = useMemo(() => visibleProviders.filter(supportsBrowsing), [visibleProviders]);
   const hasInstalledProviders = useContentStore(state => state.installedProviders.length > 0);
 
   // React Query for home page data with better error handling
@@ -333,6 +335,7 @@ const Home = ({navigation}: Props) => {
         deferPosts={item.deferPosts}
         enableHoldPreview
         copperHome
+        postsAreUnique
       />
     ),
     [providerValue],

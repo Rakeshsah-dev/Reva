@@ -48,3 +48,12 @@ export function isManifestProvider(input: unknown): input is Record<string, unkn
 export function supportsPlayback(provider?: {capabilities?: readonly ProviderCapability[]}): boolean {
   return !provider?.capabilities?.length || provider.capabilities.includes('stream');
 }
+
+export function supportsBrowsing(provider?: {capabilities?: readonly ProviderCapability[]}): boolean {
+  return supportsPlayback(provider) &&
+    (!provider?.capabilities?.length || provider.capabilities.includes('catalog'));
+}
+export function supportsSearch(provider?: {capabilities?: readonly ProviderCapability[]}): boolean {
+  return supportsPlayback(provider) &&
+    (!provider?.capabilities?.length || provider.capabilities.includes('search'));
+}

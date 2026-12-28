@@ -182,7 +182,7 @@ const upstreamConfig = () => {
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 235,
+        versionCode: 236,
         permissions: [
           'FOREGROUND_SERVICE',
           'FOREGROUND_SERVICE_DATA_SYNC',
@@ -199,6 +199,10 @@ const upstreamConfig = () => {
         blockedPermissions: [
           // Casting uses WebRTC data channels, not microphone capture.
           'android.permission.RECORD_AUDIO',
+          'android.permission.SYSTEM_ALERT_WINDOW',
+          'android.permission.ACCESS_ADSERVICES_AD_ID',
+          'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+          'com.google.android.gms.permission.AD_ID',
           'android.permission.MANAGE_EXTERNAL_STORAGE',
           'android.permission.READ_EXTERNAL_STORAGE',
           'android.permission.READ_MEDIA_VIDEO',
@@ -206,7 +210,6 @@ const upstreamConfig = () => {
           ...(IS_PLAYSTORE
             ? [
                 'android.permission.REQUEST_INSTALL_PACKAGES',
-                'com.google.android.gms.permission.AD_ID',
               ]
             : []),
         ],

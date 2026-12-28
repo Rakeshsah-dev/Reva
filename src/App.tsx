@@ -110,6 +110,7 @@ import {
   isTabRouteOnSubpage,
 } from './components/navigation/FloatingTabBarInsetContext';
 import AppDialogHost from './components/AppDialogHost';
+import {useRevaStartupUpdate} from './lib/services/revaAppUpdate';
 import TitlePreviewHost from './components/TitlePreviewHost';
 import {RemoteVolumeToast} from './components/remote-player/RemoteVolumeToast';
 import useTitlePreviewStore from './lib/zustand/titlePreviewStore';
@@ -805,6 +806,7 @@ function ThemedAppShell({
 }
 
 const App = () => {
+  useRevaStartupUpdate(() => navigationRef.isReady() && String(navigationRef.getCurrentRoute()?.name) === 'Home');
   useEffect(()=>{
     void Linking.getInitialURL().then(url=>{if(url)vegaCastService.handleInvitation(url);});
     const subscription=Linking.addEventListener('url',event=>{vegaCastService.handleInvitation(event.url);});

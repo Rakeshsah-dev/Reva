@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import {supportsPlayback} from '../providers/compatibility';
+import {supportsBrowsing, supportsPlayback} from '../providers/compatibility';
 import {providerOrderKey} from '../providerOrder';
 import type {ProviderExtension} from '../storage/extensionStorage';
 import useContentStore from '../zustand/contentStore';
@@ -23,7 +23,7 @@ export function useBrowsingProvider() {
   const hideAdult = useNavigationPreferencesStore(state => state.hideAdultProviders);
   return useMemo(() => {
     const installed = providers.find(provider => providerOrderKey(provider) === providerOrderKey(selected));
-    if (supportsPlayback(installed ?? selected) && isProviderVisible(installed ?? selected, hideAdult)) return selected;
-    return providers.find(provider => supportsPlayback(provider) && isProviderVisible(provider, hideAdult)) ?? {...selected, value: ''};
+    if (installed && supportsBrowsing(installed) && isProviderVisible(installed, hideAdult)) return installed;
+    return providers.find(provider => supportsBrowsing(provider) && isProviderVisible(provider, hideAdult)) ?? {...selected, value: ''};
   }, [hideAdult, providers, selected]);
 }

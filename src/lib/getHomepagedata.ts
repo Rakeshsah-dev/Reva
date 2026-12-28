@@ -32,10 +32,11 @@ export const getHomePageDataOptimized = async (
       signal,
     }));
   throwIfProviderAborted(signal);
+  const previousByFilter = new Map<string, HomePageData>();
+  for (const row of options.previousData ?? [])
+    if (!previousByFilter.has(row.filter)) previousByFilter.set(row.filter, row);
   const rows: HomePageData[] = catalogs.map(item => {
-    const previous = options.previousData?.find(
-      row => row.filter === item.filter,
-    );
+    const previous = previousByFilter.get(item.filter);
     return {
       title: item.title,
       filter: item.filter,
@@ -43,6 +44,9 @@ export const getHomePageDataOptimized = async (
       isLoading: !previous || previous.isLoading === true,
     };
   });
+  // Several catalogue labels can refer to the same filter. Share their first
+  // page request for this load, rather than fetching identical data twice.
+  const requests = new Map<string, Promise<Post[]>>();
   let cursor = 0;
   let successes = 0;
   const publish = () => {
@@ -56,12 +60,17 @@ export const getHomePageDataOptimized = async (
       const index = cursor++;
       const catalog = catalogs[index];
       try {
-        const posts = await providerManager.getPosts({
-          filter: catalog.filter,
-          page: 1,
-          providerValue: activeProvider.value,
-          signal,
-        });
+        let request = requests.get(catalog.filter);
+        if (!request) {
+          request = providerManager.getPosts({
+            filter: catalog.filter,
+            page: 1,
+            providerValue: activeProvider.value,
+            signal,
+          });
+          requests.set(catalog.filter, request);
+        }
+        const posts = await request;
         throwIfProviderAborted(signal);
         if (posts.length > 0) successes++;
         rows[index] = {

@@ -1,6 +1,6 @@
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import React, {useState} from 'react';
-import {supportsPlayback} from '../../../lib/providers/compatibility';
+import {supportsBrowsing, supportsPlayback} from '../../../lib/providers/compatibility';
 import {
   ActivityIndicator,
   Image,
@@ -66,7 +66,7 @@ const ProviderCard = ({
   onOpenSettings,
 }: ProviderCardProps) => {
   const colors = useM3Colors();
-  const canActivate = installed && supportsPlayback(provider);
+  const canActivate = installed && supportsBrowsing(provider);
   const focusBorderColor = useTVFocusBorderColor();
   const [isCardFocused, setIsCardFocused] = useState(false);
 
@@ -210,6 +210,7 @@ const ProviderCard = ({
               }}>
               <MetadataChip icon="web" label={provider.type || 'Unknown'} />
               {!supportsPlayback(provider) && <MetadataChip icon="information-outline" label="Catalogue only" />}
+              {supportsPlayback(provider) && !supportsBrowsing(provider) && <MetadataChip icon="information-outline" label="Search only" />}
               {provider.source?.author && (
                 <MetadataChip icon="account" label={provider.source.author} />
               )}

@@ -17,6 +17,7 @@ import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
 import {isDetailedLoggingEnabled, setDetailedLogging, shareLogs, clearLogs} from '../../lib/logging/vegaLog';
 import {useRemoteStore} from '../../lib/remote/remoteStore';
+import {checkRevaUpdate, getRevaUpdatePopupEnabled, isRevaUpdaterAvailable, setRevaUpdatePopupEnabled} from '../../lib/services/revaAppUpdate';
 
 const About = ({navigation}: any) => {
   const colors = useM3Colors();
@@ -26,6 +27,13 @@ const About = ({navigation}: any) => {
   );
   const [exportingLogs, setExportingLogs] = useState(false);
   const [clearingLogs, setClearingLogs] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updatePopup, setUpdatePopup] = useState(getRevaUpdatePopupEnabled);
+  const checkUpdate = async () => {
+    setCheckingUpdate(true);
+    try { await checkRevaUpdate({manual: true}); }
+    finally { setCheckingUpdate(false); }
+  };
 
   const handleClearLogs = async () => {
     setClearingLogs(true);
@@ -145,6 +153,18 @@ const About = ({navigation}: any) => {
             )}
           />
         </SettingsSection>
+
+        {isRevaUpdaterAvailable() && (
+          <SettingsSection title="App updates">
+            <SettingsRow title="Check for updates"
+              description="Download the latest signed Reva APK here." icon="update"
+              trailing={checkingUpdate ? <LoadingIndicator size={14} /> : undefined}
+              onPress={checkingUpdate ? undefined : checkUpdate} />
+            <SettingsSwitchRow title="Update reminders"
+              description="Optionally show new stable releases on startup. Never installs automatically."
+              value={updatePopup} onValueChange={next => {setUpdatePopup(next); setRevaUpdatePopupEnabled(next);}} />
+          </SettingsSection>
+        )}
 
         {!isTV && (
           <SettingsSection title="Troubleshooting">

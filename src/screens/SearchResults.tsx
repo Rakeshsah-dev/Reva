@@ -19,6 +19,8 @@ import {TVFocusGuide, TVFocusable} from '../components/tv';
 import {isTV} from '../lib/tv';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {runProviderSearches} from '../lib/search/runProviderSearches';
+import {supportsSearch} from '../lib/providers/compatibility';
+import {searchWithRecentResults} from '../lib/search/searchResultCache';
 import type {ProviderExtension} from '../lib/storage/extensionStorage';
 import {useFloatingTabBarInset} from '../components/navigation/FloatingTabBarInsetContext';
 
@@ -33,6 +35,8 @@ interface SearchPageData {
   name: string;
 }
 
+const NO_POSTS: any[] = [];
+
 // The selected provider is searched first, the rest in installed order.
 const activeFirst = (providers: ProviderExtension[]) => {
   const active = useContentStore.getState().provider?.value;
@@ -46,10 +50,11 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
   const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
   const colors = useM3Colors();
   const floatingTabBarInset = useFloatingTabBarInset();
-  const storeProviders = useVisibleInstalledProviders();
+  const visibleProviders = useVisibleInstalledProviders();
+  const storeProviders = useMemo(() => visibleProviders.filter(supportsSearch), [visibleProviders]);
   // Reordering providers in the drawer makes a new array with the same
   // providers. Only a real install or removal should restart the searches.
-  const providersKey = storeProviders.map(p => p.value).sort().join('|');
+  const providersKey = JSON.stringify(storeProviders.map(p => JSON.stringify([p.source?.author, p.source?.url, p.value, p.version])).sort());
   const installedProviders = useMemo(() => storeProviders, [providersKey]);
   const [searchData, setSearchData] = useState<SearchPageData[]>([]);
   const [emptyResults, setEmptyResults] = useState<SearchPageData[]>([]);
@@ -115,12 +120,14 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
         providers: activeFirst(providers),
         signal,
         search: (item, providerSignal) =>
-          providerManager.getSearchPosts({
-            searchQuery: route.params.filter,
-            page: 1,
-            providerValue: item.value,
-            signal: providerSignal,
-          }),
+          searchWithRecentResults(item, route.params.filter, providerSignal, () =>
+            providerManager.getSearchPosts({
+              searchQuery: route.params.filter,
+              page: 1,
+              providerValue: item.value,
+              signal: providerSignal,
+            }),
+          ),
         onSettled: (item, outcome) => {
           if ('error' in outcome) {
             console.error(
@@ -191,16 +198,18 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
     };
   }, [route.params.filter, installedProviders]);
 
+  const loadingByValue = useMemo(() => new Map(loading.map(item => [item.value, item])), [loading]);
+  const postsByValue = useMemo(() => new Map(searchData.map(item => [item.providerValue, item.Posts])), [searchData]);
+  const emptyByValue = useMemo(() => new Map(emptyResults.map(item => [item.providerValue, item.Posts])), [emptyResults]);
+
   const renderSlider = useCallback(
     (
       item: Pick<SearchPageData, 'name' | 'value'>,
       index: number,
       isEmptyResult: boolean = false,
     ) => {
-      const loadingState = loading.find(i => i.value === item.value);
-      const posts = isEmptyResult
-        ? emptyResults.find(i => i.providerValue === item.value)?.Posts || []
-        : searchData.find(i => i.providerValue === item.value)?.Posts || [];
+      const loadingState = loadingByValue.get(item.value);
+      const posts = (isEmptyResult ? emptyByValue : postsByValue).get(item.value) ?? NO_POSTS;
 
       return (
         <Slider
@@ -216,7 +225,7 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
         />
       );
     },
-    [loading, searchData, emptyResults, route.params.filter],
+    [loadingByValue, postsByValue, emptyByValue, route.params.filter],
   );
 
   const searchSliders = useMemo(

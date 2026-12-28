@@ -130,6 +130,7 @@ const Slider = ({
   deferPosts = false,
   enableHoldPreview = false,
   copperHome = false,
+  postsAreUnique = false,
 }: {
   isLoading: boolean;
   title: string;
@@ -142,6 +143,7 @@ const Slider = ({
   deferPosts?: boolean;
   enableHoldPreview?: boolean;
   copperHome?: boolean;
+  postsAreUnique?: boolean;
 }): React.ReactElement => {
   // Explicit row providers must not subscribe recycled/offscreen rows to the
   // global selection change before Home supplies their new data.
@@ -156,7 +158,6 @@ const Slider = ({
   const focusBorderColor = useTVFocusBorderColor(cinemaAccent);
   const navigation =
     useNavigation<NativeStackNavigationProp<HomeStackParamList>>();
-  const [isSelected, setSelected] = React.useState('');
   const listRef = useRef<FlatList<Post>>(null);
   const holdPreviewActive = useTitlePreviewStore(
     state => enableHoldPreview && state.activePreview?.dismissOnRelease === true,
@@ -169,7 +170,6 @@ const Slider = ({
   }, [interactionKey]);
   useLayoutEffect(() => {
     if (isTV || !scrollKey || isLoading) return;
-    setSelected('');
     pendingOffset.current = rowOffsets.get(scrollKey) ?? 0;
     listRef.current?.scrollToOffset({
       offset: pendingOffset.current,
@@ -184,7 +184,7 @@ const Slider = ({
     });
     pendingOffset.current = undefined;
   }, []);
-  const uniquePosts = useMemo(() => deduplicatePosts(posts), [posts]);
+  const uniquePosts = useMemo(() => postsAreUnique ? posts : deduplicatePosts(posts), [posts, postsAreUnique]);
   const {width: windowWidth} = useWindowDimensions();
   // Cards that fit on screen, plus one. The skeleton row clips overflow, so
   // more are never seen; the post row renders this many before measuring.
@@ -212,7 +212,6 @@ const Slider = ({
 
   const handleItemPress = useCallback(
     (item: Post) => {
-      setSelected('');
       navigation.navigate('Info', {
         link: item.link,
         provider: item.provider || providerValue || fallbackProviderValue,
@@ -384,7 +383,6 @@ const Slider = ({
           scrollEventThrottle={100}
           showsHorizontalScrollIndicator={false}
           data={uniquePosts}
-          extraData={isSelected}
           horizontal
           style={{overflow: 'visible'}}
           contentContainerStyle={{

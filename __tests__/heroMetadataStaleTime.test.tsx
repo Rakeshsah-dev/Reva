@@ -84,3 +84,27 @@ it('fills the hero carousel progressively without replacing the first selection'
   expect(getRandomHeroPosts([row, more], 'progressive-fixture')).toEqual(filled);
   clearHeroCache('progressive-fixture');
 });
+
+it('shares the native artwork measurement between prefetch and the visible hero', async () => {
+  const {Image} = require('react-native');
+  const {prefetchArtworkShape, useArtworkShape} = require('../src/lib/hooks/useHomePageData');
+  const uri = 'https://example.invalid/reva-unique-artwork.png';
+  let done: ((w: number,h: number)=>void) | undefined;
+  const measure = jest.spyOn(Image,'getSize').mockImplementation((_uri, success) => {
+    done = success;
+  });
+  let shape: any;
+  const Probe = () => {shape = useArtworkShape(uri);return null;};
+  let tree: renderer.ReactTestRenderer | undefined;
+  try {
+    prefetchArtworkShape(uri);
+    await act(async()=>{tree=renderer.create(<Probe/>);});
+    expect(measure).toHaveBeenCalledTimes(1);
+    await act(async()=>{done?.(1920,1080); await Promise.resolve();});
+    expect(shape.ready).toBe(true);
+    expect(shape.posterLike).toBe(false);
+  } finally {
+    act(()=>tree?.unmount());
+    measure.mockRestore();
+  }
+});

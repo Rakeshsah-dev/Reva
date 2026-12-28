@@ -100,6 +100,13 @@ allprojects {
         }
       }
 
+      // Restrict the updater FileProvider to its own app-private cache folder.
+      const updaterXmlDir = path.join(projectRoot, 'android', 'app', 'src', 'main', 'res', 'xml');
+      fs.mkdirSync(updaterXmlDir, {recursive: true});
+      fs.writeFileSync(path.join(updaterXmlDir, 'reva_update_paths.xml'),
+        '<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="reva_update" path="reva-updates/" /></paths>\n',
+        'utf8');
+
       // Copy jniLibs if present
       const sourceJniDir = path.join(projectRoot, 'native-src', 'android', 'jniLibs');
       const targetJniDir = path.join(projectRoot, 'android', 'app', 'src', 'main', 'jniLibs');
@@ -170,6 +177,7 @@ allprojects {
       'EpisodeCheckPackage()',
       'TvCursorPackage()',
       'RevaOpticalLensPackage()',
+      ...(cfg.extra?.isPlayStore ? [] : ['RevaUpdatePackage()']),
     ];
 
     for (const pkg of packagesToAdd) {
@@ -379,6 +387,25 @@ tasks.configureEach { task ->
       }
     }
     const app = cfg.modResults.manifest.application?.[0];
+    if (app && !cfg.extra?.isPlayStore) {
+      manifest['uses-permission'] = manifest['uses-permission'] || [];
+      if (!manifest['uses-permission'].some(p => p.$?.['android:name'] === 'android.permission.REQUEST_INSTALL_PACKAGES')) {
+        manifest['uses-permission'].push({$: {'android:name': 'android.permission.REQUEST_INSTALL_PACKAGES'}});
+      }
+      app.provider = app.provider || [];
+      const updaterAuthority = '${applicationId}.revaUpdater';
+      if (!app.provider.some(p => p.$?.['android:authorities'] === updaterAuthority)) {
+        app.provider.push({
+          $: {
+            'android:name': '.RevaUpdateFileProvider',
+            'android:authorities': updaterAuthority,
+            'android:exported': 'false',
+            'android:grantUriPermissions': 'true',
+          },
+          'meta-data': [{$: {'android:name': 'android.support.FILE_PROVIDER_PATHS', 'android:resource': '@xml/reva_update_paths'}}],
+        });
+      }
+    }
     if (app) {
       if (!app.service) app.service = [];
       const serviceName = '.RemoteDeliveryService';

@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Image} from 'react-native';
 import {scheduleWhenIdle} from '../performance/idleWork';
+import {BoundedCache} from '../performance/boundedCache';
 import {throwIfProviderAborted} from '../sandbox/abort';
 import {QueryClient, useQuery, useQueryClient} from '@tanstack/react-query';
 import {getHomePageData, HomePageData} from '../getHomepagedata';
@@ -51,7 +52,7 @@ export const useHomePageData = ({
       });
     },
     staleTime: 5 * 60 * 1000,
-    gcTime: 60 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
   };
   const catalogQuery = useQuery({
     ...catalogOptions,
@@ -78,7 +79,7 @@ export const useHomePageData = ({
     },
     enabled: enabled && !!provider.value,
     staleTime: HOME_FRESH_MS,
-    gcTime: 60 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
     retry: (count, error) => error.name !== 'AbortError' && count < 2,
     initialData: () => saved?.rows,
     initialDataUpdatedAt: () => saved?.savedAt ?? 0,
@@ -106,7 +107,7 @@ const HERO_PREFETCH_DELAY_MS = 300;
 const HERO_PREFETCH_STALE_MS = 10 * 60 * 1000;
 
 // Hero links per provider, so tab switches and catalog refetches keep the same heroes.
-const heroSelectionCache = new Map<string, string[]>();
+const heroSelectionCache = new BoundedCache<string, string[]>(32);
 
 const shuffle = <T>(items: T[]): T[] => {
   const result = [...items];
@@ -227,7 +228,7 @@ export const useHeroMetadata = (heroLink: string, providerValue: string) =>
     // Stored details still refresh once (initialDataUpdatedAt: 0), but a
     // rotation back to a loaded hero must not refetch it every few seconds.
     staleTime: HERO_PREFETCH_STALE_MS,
-    gcTime: 60 * 60 * 1000, // 1 hour
+    gcTime: 10 * 60 * 1000, // 1 hour
     retry: 2,
     // Use cached data as initial data
     initialData: () => readStoredHeroMetadata(heroLink, providerValue),
@@ -287,11 +288,44 @@ export const isPosterLikeArtwork = (width: number, height: number) =>
 // Cache shape and aspect ratio by URL so artwork shown again is not
 // measured again.
 type ArtworkShape = {posterLike: boolean; aspectRatio?: number};
-const artworkShapeCache = new Map<string, ArtworkShape>();
+const artworkShapeCache = new BoundedCache<string, ArtworkShape>(256);
+const pendingArtwork = new Map<string, Promise<ArtworkShape>>();
 const measuredArtworkShape = (width: number, height: number): ArtworkShape => ({
   posterLike: isPosterLikeArtwork(width, height),
   aspectRatio: width > 0 && height > 0 ? width / height : undefined,
 });
+
+// A prefetched hero and its visible card can ask for the same URL together.
+// Share the native measurement until it has completed, including failure.
+const measureArtwork = (uri: string): Promise<ArtworkShape> => {
+  const cached = artworkShapeCache.get(uri);
+  if (cached) return Promise.resolve(cached);
+  const pending = pendingArtwork.get(uri);
+  if (pending) return pending;
+  const request = new Promise<ArtworkShape>(resolve => {
+    let settled = false;
+    const done = (shape: ArtworkShape) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(shape);
+    };
+    const timer = setTimeout(() => done({posterLike: false}), 10000);
+    try {
+      Image.getSize(uri, (w, h) => done(measuredArtworkShape(w, h)),
+        () => done({posterLike: false}));
+    } catch {
+      done({posterLike: false});
+    }
+  }).then(shape => {
+    artworkShapeCache.set(uri, shape);
+    return shape;
+  }).finally(() => {
+    pendingArtwork.delete(uri);
+  });
+  pendingArtwork.set(uri, request);
+  return request;
+};
 
 /**
  * Measures an image to decide how to show it as a backdrop. `ready` turns
@@ -306,17 +340,9 @@ export const useArtworkShape = (uri: string | undefined) => {
       return;
     }
     let cancelled = false;
-    const done = (measured: ArtworkShape) => {
-      artworkShapeCache.set(uri, measured);
-      if (!cancelled) {
-        setShape({uri, ...measured});
-      }
-    };
-    Image.getSize(
-      uri,
-      (width, height) => done(measuredArtworkShape(width, height)),
-      () => done({posterLike: false}),
-    );
+    measureArtwork(uri).then(measured => {
+      if (!cancelled) setShape({uri, ...measured});
+    });
     return () => {
       cancelled = true;
     };
@@ -333,12 +359,7 @@ export const prefetchArtworkShape = (uri: string | undefined) => {
   if (!uri || artworkShapeCache.has(uri)) {
     return;
   }
-  Image.getSize(
-    uri,
-    (width, height) =>
-      artworkShapeCache.set(uri, measuredArtworkShape(width, height)),
-    () => artworkShapeCache.set(uri, {posterLike: false}),
-  );
+  void measureArtwork(uri);
 };
 
 /** Keeps the featured position under user control; enriches artwork when idle. */

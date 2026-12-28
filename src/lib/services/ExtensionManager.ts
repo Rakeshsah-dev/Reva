@@ -579,7 +579,7 @@ export class ExtensionManager {
   /**
    * Initialize extension system
    */
-  async initialize(): Promise<void> {
+  async initialize(refreshManifest = true): Promise<void> {
     try {
       this.migrateLegacyCustomProviderSource();
 
@@ -599,7 +599,7 @@ export class ExtensionManager {
       }
 
       // Try to fetch latest manifest if cache is expired
-      if (extensionStorage.isManifestCacheExpired(source.author)) {
+      if (refreshManifest && extensionStorage.isManifestCacheExpired(source.author)) {
         try {
           await this.fetchManifest(source, false);
         } catch (error) {

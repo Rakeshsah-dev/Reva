@@ -864,7 +864,7 @@ export class SettingsStorage {
 
   // Telemetry / Privacy
   isTelemetryOptIn(): boolean {
-    return mainStorage.getBool(SettingsKeys.TELEMETRY_OPT_IN, true);
+    return mainStorage.getBool(SettingsKeys.TELEMETRY_OPT_IN, false);
   }
 
   setTelemetryOptIn(enabled: boolean): void {
