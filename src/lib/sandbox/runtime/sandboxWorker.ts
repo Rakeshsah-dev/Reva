@@ -355,6 +355,8 @@ const executeProvider = async (
   if (!exportName) {
     const resolvedExports: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(moduleExports)) {
+      // Metadata discovery must not invoke operations requiring a title or query.
+      if (typeof value === 'function' && /^(getPosts|getSearchPosts|getDetails|getMeta|getMetaData|getStream|getEpisodeLinks|onSettingsAction)$/.test(key)) continue;
       if (typeof value === 'function') {
         try {
           resolvedExports[key] = await value({

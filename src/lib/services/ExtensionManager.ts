@@ -5,6 +5,7 @@ import {
   readLocalBundledModules,
 } from './localProviderBundle';
 import axios from 'axios';
+import {isManifestProvider, manifestEntries, moduleNames, readCapabilities, requiredModules, type ProviderCapability} from '../providers/compatibility';
 import {
   extensionStorage,
   ProviderExtension,
@@ -211,11 +212,8 @@ export class ExtensionManager {
           : authHeaders,
       });
 
-      if (!response.data || !Array.isArray(response.data)) {
-        throw new Error('Invalid manifest format');
-      }
-
-      const providers: ProviderExtension[] = response.data
+      const providers: ProviderExtension[] = manifestEntries(response.data)
+        .filter(isManifestProvider)
         // A path that leaves the source folder is unsafe; skip that entry.
         .filter(
           (item: any) =>
@@ -228,6 +226,7 @@ export class ExtensionManager {
           display_name: item.display_name,
           disabled: item.disabled || false,
           adult: item.adult === true,
+          ...(readCapabilities(item.capabilities) ? {capabilities: readCapabilities(item.capabilities)} : {}),
           source: {author: activeSource.author, url: activeSource.url},
           version: item.version,
           icon: item.icon || '',
@@ -268,9 +267,10 @@ export class ExtensionManager {
     version: string,
     path?: string,
     cacheResult = true,
+    capabilities?: readonly ProviderCapability[],
   ): Promise<ProviderModule> {
     if (this.testMode) {
-      return this.downloadTestProviderModule(providerValue);
+      return this.downloadTestProviderModule(providerValue, capabilities);
     }
     try {
       const localBundled = await readLocalBundledModules(
@@ -288,9 +288,8 @@ export class ExtensionManager {
         );
       }
 
-      const requiredFiles = ['posts', 'meta', 'stream', 'catalog'];
-      const optionalFiles = ['episodes', 'settings'];
-      const allFiles = [...requiredFiles, ...optionalFiles];
+      const requiredFiles = requiredModules(capabilities);
+      const allFiles = moduleNames;
       const filesUrl = getProviderFilesUrl(sourceUrl, providerValue, path);
 
       const modules: Record<string, string> = {};
@@ -381,12 +380,12 @@ export class ExtensionManager {
 
   async downloadTestProviderModule(
     providerValue: string,
+    capabilities?: readonly ProviderCapability[],
   ): Promise<ProviderModule> {
     try {
       const url = `${this.baseUrlTestMode}/dist/${providerValue}/`;
-      const requiredFiles = ['posts', 'meta', 'stream', 'catalog'];
-      const optionalFiles = ['episodes', 'settings'];
-      const allFiles = [...requiredFiles, ...optionalFiles];
+      const requiredFiles = requiredModules(capabilities);
+      const allFiles = moduleNames;
       const modules: Record<string, string> = {};
       const downloadPromises = allFiles.map(async fileName => {
         try {
@@ -420,7 +419,7 @@ export class ExtensionManager {
 
       await Promise.all(downloadPromises);
 
-      if (!modules.posts) {
+      if (requiredFiles.some(file => !modules[file])) {
         throw new Error(`No data received for ${providerValue}`);
       }
 
@@ -466,6 +465,8 @@ export class ExtensionManager {
         provider.value,
         provider.version,
         provider.path,
+        true,
+        provider.capabilities,
       );
 
       // Mark as installed
@@ -505,6 +506,7 @@ export class ExtensionManager {
         provider.version,
         provider.path,
         false,
+        provider.capabilities,
       );
 
       // Uninstall or source removal during the download takes precedence.

@@ -1,3 +1,4 @@
+import type {ProviderCapability} from '../providers/compatibility';
 import {mainStorage} from './StorageService';
 import {sourceTokenStorage} from './sourceTokenStorage';
 
@@ -24,6 +25,7 @@ export interface ProviderExtension {
   icon: string;
   disabled: boolean;
   adult?: boolean;
+  capabilities?: ProviderCapability[];
   type: 'global' | 'english' | 'india' | 'italy' | 'anime' | 'drama';
   installed: boolean;
   hasSettings?: boolean;

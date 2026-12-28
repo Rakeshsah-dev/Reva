@@ -75,3 +75,18 @@ describe('fetchManifest provider path', () => {
     expect(byValue.nested.path).toBe('providers/nested');
   });
 });
+
+it('reads Vega 6 object manifests, preserving capability metadata and path checks', async () => {
+  mockGet.mockReset();
+  mockGet.mockResolvedValue({data: {name: 'Source', providers: [
+    {type: 'source', name: 'Source'},
+    entry('catalogue', {capabilities: ['catalog']}),
+    entry('legacy'),
+    entry('unsafe', {path: '../outside'}),
+    null,
+  ]}});
+  const result = await extensionManager.fetchManifest(source, true);
+  expect(result.map(p => p.value)).toEqual(['catalogue', 'legacy']);
+  expect(result[0].capabilities).toEqual(['catalog']);
+  expect(result[1].capabilities).toBeUndefined();
+});

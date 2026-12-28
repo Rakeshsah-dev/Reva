@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {supportsPlayback} from '../providers/compatibility';
 import {providerOrderKey} from '../providerOrder';
 import type {ProviderExtension} from '../storage/extensionStorage';
 import useContentStore from '../zustand/contentStore';
@@ -11,7 +12,7 @@ export function useVisibleInstalledProviders() {
   const providers = useContentStore(state => state.installedProviders);
   const hideAdult = useNavigationPreferencesStore(state => state.hideAdultProviders);
   return useMemo(
-    () => hideAdult ? providers.filter(provider => isProviderVisible(provider, true)) : providers,
+    () => providers.filter(provider => supportsPlayback(provider) && isProviderVisible(provider, hideAdult)),
     [hideAdult, providers],
   );
 }
@@ -21,9 +22,8 @@ export function useBrowsingProvider() {
   const providers = useContentStore(state => state.installedProviders);
   const hideAdult = useNavigationPreferencesStore(state => state.hideAdultProviders);
   return useMemo(() => {
-    if (!hideAdult) return selected;
     const installed = providers.find(provider => providerOrderKey(provider) === providerOrderKey(selected));
-    if (isProviderVisible(installed ?? selected, true)) return selected;
-    return providers.find(provider => isProviderVisible(provider, true)) ?? {...selected, value: ''};
+    if (supportsPlayback(installed ?? selected) && isProviderVisible(installed ?? selected, hideAdult)) return selected;
+    return providers.find(provider => supportsPlayback(provider) && isProviderVisible(provider, hideAdult)) ?? {...selected, value: ''};
   }, [hideAdult, providers, selected]);
 }

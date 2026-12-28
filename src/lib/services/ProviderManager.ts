@@ -221,16 +221,18 @@ export class ProviderManager {
   getPosts = async ({
     filter,
     page,
+    filters,
     providerValue,
     signal,
   }: {
     filter: string;
     page: number;
+    filters?: Record<string, unknown>;
     providerValue: string;
     signal: AbortSignal;
   }): Promise<Post[]> => {
     throwIfProviderAborted(signal);
-    const getPostsModule = this.getModule(providerValue, 'posts');
+    const getPostsModule = this.getModule(providerValue, 'posts') || this.getModule(providerValue, 'catalog');
     if (!getPostsModule) {
       throw new Error(`No posts module found for provider: ${providerValue}`);
     }
@@ -239,7 +241,7 @@ export class ProviderManager {
         getPostsModule,
         providerValue,
         'getPosts',
-        {filter, page, providerValue},
+        {filter, page, providerValue, ...(filters ? {filters} : {})},
         signal,
       );
       return this.requireArray<Post>(posts, providerValue, 'getPosts');
@@ -268,7 +270,7 @@ export class ProviderManager {
     signal: AbortSignal;
   }): Promise<Post[]> => {
     throwIfProviderAborted(signal);
-    const getPostsModule = this.getModule(providerValue, 'posts');
+    const getPostsModule = this.getModule(providerValue, 'posts') || this.getModule(providerValue, 'catalog');
     if (!getPostsModule) {
       throw new Error(`No posts module found for provider: ${providerValue}`);
     }

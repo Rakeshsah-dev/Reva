@@ -1,5 +1,6 @@
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 import React, {useState} from 'react';
+import {supportsPlayback} from '../../../lib/providers/compatibility';
 import {
   ActivityIndicator,
   Image,
@@ -65,6 +66,7 @@ const ProviderCard = ({
   onOpenSettings,
 }: ProviderCardProps) => {
   const colors = useM3Colors();
+  const canActivate = installed && supportsPlayback(provider);
   const focusBorderColor = useTVFocusBorderColor();
   const [isCardFocused, setIsCardFocused] = useState(false);
 
@@ -88,9 +90,9 @@ const ProviderCard = ({
       }}>
       {/* Header section - Focusable on TV if installed to activate */}
       <TVFocusable
-        disabled={!installed}
-        accessibilityState={{disabled: !installed, selected: active}}
-        accessibilityLabel={installed ? `Use ${provider.display_name || provider.value}` : undefined}
+        disabled={!canActivate}
+        accessibilityState={{disabled: !canActivate, selected: active}}
+        accessibilityLabel={canActivate ? `Use ${provider.display_name || provider.value}` : undefined}
         onFocus={() => setIsCardFocused(true)}
         onBlur={() => setIsCardFocused(false)}
         onPress={onActivate}
@@ -207,6 +209,7 @@ const ProviderCard = ({
                 flexWrap: 'wrap',
               }}>
               <MetadataChip icon="web" label={provider.type || 'Unknown'} />
+              {!supportsPlayback(provider) && <MetadataChip icon="information-outline" label="Catalogue only" />}
               {provider.source?.author && (
                 <MetadataChip icon="account" label={provider.source.author} />
               )}

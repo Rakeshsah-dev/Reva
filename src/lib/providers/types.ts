@@ -16,7 +16,24 @@ export interface PostPreview {
   headers?: Record<string, string>;
 }
 
+export interface ProviderExternalIds {
+  tmdb?: number;
+  imdb?: string;
+  anilist?: number;
+  mal?: number;
+}
+
 export interface Post {
+  id?: string;
+  type?: 'movie' | 'series';
+  year?: number;
+  rating?: number;
+  background?: string;
+  logo?: string;
+  description?: string;
+  genres?: string[];
+  isAnime?: boolean;
+  ids?: ProviderExternalIds;
   title: string;
   link: string;
   image: string;
@@ -99,6 +116,8 @@ export interface Info {
 }
 // getEpisodeLinks
 export interface EpisodeLink {
+  seasonNumber?: number;
+  episodeNumber?: number;
   id?: string;
   title: string;
   link: string;
@@ -110,11 +129,14 @@ export interface EpisodeLink {
 }
 
 export interface Link {
+  seasonNumber?: number;
   title: string;
   quality?: string;
   episodesLink?: string;
   quickDownload?: boolean;
   directLinks?: {
+    seasonNumber?: number;
+    episodeNumber?: number;
     title: string;
     link: string;
     type?: 'movie' | 'series';
@@ -126,7 +148,19 @@ export interface Link {
 }
 
 // catalog
+export interface CatalogFilterOption { label: string; value: string }
 export interface Catalog {
+  hero?: boolean;
+  filters?: {
+    contentType?: boolean | ('all' | 'movie' | 'series')[];
+    genre?: CatalogFilterOption[];
+    year?: boolean;
+    season?: boolean;
+    language?: CatalogFilterOption[];
+    timePeriod?: ('day' | 'week' | 'month' | 'year' | 'all')[];
+    sortBy?: CatalogFilterOption[];
+  };
+  customFilters?: {key: string; label: string; type: 'select' | 'toggle'; options?: CatalogFilterOption[]; default?: string | boolean}[];
   title: string;
   filter: string;
 }
@@ -156,6 +190,7 @@ export interface ProviderType {
     isDownload?: boolean;
   }) => Promise<Stream[]>;
   GetHomePosts: ({
+    filters,
     filter,
     page,
     providerValue,
@@ -164,6 +199,7 @@ export interface ProviderType {
   }: {
     filter: string;
     page: number;
+    filters?: Record<string, unknown>;
     providerValue: string;
     signal: AbortSignal;
     providerContext: ProviderContext;

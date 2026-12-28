@@ -74,3 +74,15 @@ describe('ProviderManager error propagation', () => {
     );
   });
 });
+
+it('uses a catalogue module for a new-style posts handler and forwards filters', async () => {
+  mockGetProviderModules.mockReturnValue({modules: {catalog: 'exports.getPosts = () => [];'}});
+  mockInvoke.mockResolvedValue([{title: 'Example', link: '/item', image: ''}]);
+  const signal = new AbortController().signal;
+  const manager = new ProviderManager();
+  await expect(manager.getPosts({providerValue: 'sample', filter: 'popular', page: 1, filters: {year: 2025}, signal})).resolves.toHaveLength(1);
+  expect(mockInvoke).toHaveBeenCalledWith(expect.objectContaining({
+    exportName: 'getPosts',
+    args: expect.objectContaining({filters: {year: 2025}}),
+  }));
+});
