@@ -396,7 +396,7 @@ const Home = ({navigation}: Props) => {
           <View style={{flex: 1, minHeight: 400}}>
             {hasInstalledProviders && installedProviders.length === 0 ? (
               <AppText role="bodyLarge" style={{padding: 20, color: colors.onSurfaceVariant}}>
-                Your installed providers are hidden. Change the NSFW provider setting in Preferences.
+                No visible provider offers a browsable catalogue. Check your provider selection or visibility in Preferences.
               </AppText>
             ) : <Tutorial />}
           </View>

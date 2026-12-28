@@ -55,7 +55,7 @@ jobs:
       - name: Check TypeScript and focused regressions
         run: |
           npx tsc --noEmit
-          npm test -- --runInBand --testTimeout=30000 offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage bulkProviderInstall immersiveHeroArtwork homeProgressiveLoading homeQueryCancellation heroMetadataStaleTime stagedHomeRows manifestProviderPath providerContractCompatibility localProviderBundle providerErrorPropagation extensionUpdateCommit sandboxRuntimeSupport revaFastPerformance revaRelease revaAppUpdate providerContractCompatibility ProviderCard providerAutoUpdate runProviderSearches searchResultsProviders clearAppCache settingsStorage
+          npm test -- --runInBand --testTimeout=30000 offlinePlayback downloadedPlayback watchWhileDownloading twinReelsBuffering copperHome revaAppearance settingsPage bulkProviderInstall immersiveHeroArtwork homeProgressiveLoading homeDrawerLifecycle homeQueryCancellation heroMetadataStaleTime stagedHomeRows manifestProviderPath providerContractCompatibility localProviderBundle providerErrorPropagation extensionUpdateCommit sandboxRuntimeSupport revaFastPerformance revaRelease revaAppUpdate providerContractCompatibility ProviderCard providerAutoUpdate runProviderSearches searchResultsProviders clearAppCache settingsStorage
           npm test -- --runInBand --testTimeout=30000 --runTestsByPath __tests__/Extensions.test.tsx --testNamePattern='bulk installs selected providers'
       - uses: ./.github/actions/ffmpeg-armv7
       - name: Generate standalone native project
