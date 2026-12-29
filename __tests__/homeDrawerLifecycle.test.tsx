@@ -31,6 +31,7 @@ jest.mock('../src/components/Slider', () => 'Slider');
 jest.mock('../src/components/ProviderDrawer', () => 'ProviderDrawer');
 jest.mock('../src/screens/home/components/CopperProviderWheel', () => 'ProviderWheel');
 jest.mock('../src/components/ContinueWatching', () => 'ContinueWatching');
+jest.mock('../src/screens/home/components/CinemaRoomsEntry', () => 'CinemaRoomsEntry');
 jest.mock('../src/components/ui/StatusBarScrim', () => 'Scrim');
 jest.mock('../src/components/ui/SoftTopBlur', () => 'SoftTopBlur');
 jest.mock('../src/components/ui/Text', () => require('react-native').Text);
@@ -60,5 +61,14 @@ it('keeps hero controls paused through closing and enables reopening after compl
   act(() => hero().props.onOpenDrawer());
   expect(wheel()).toBeDefined();
   expect(drawer().props.open).toBe(false);
+  act(() => tree.unmount());
+});
+
+it('opens Cinema Rooms from Home through the registered gallery route', () => {
+  const navigate = jest.fn();
+  let tree!: renderer.ReactTestRenderer;
+  act(() => { tree = renderer.create(<Home {...({navigation:{navigate}} as any)} />); });
+  act(() => tree.root.findByType('CinemaRoomsEntry').props.onPress());
+  expect(navigate).toHaveBeenCalledWith('CinemaRooms');
   act(() => tree.unmount());
 });

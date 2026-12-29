@@ -52,6 +52,7 @@ import {useThemeBackdrop} from '../../theme/ThemeBackdropContext';
 import {isLightHex, mixHex} from '../../theme/seeds';
 import useCopperHeroStore from '../../lib/zustand/copperHeroStore';
 import CopperProviderWheel from './components/CopperProviderWheel';
+import CinemaRoomsEntry from './components/CinemaRoomsEntry';
 import ContinueWatching from '../../components/ContinueWatching';
 import StatusBarScrim from '../../components/ui/StatusBarScrim';
 import {isTV} from '../../lib/tv/constants';
@@ -123,6 +124,7 @@ const Home = ({navigation}: Props) => {
   const [refreshCount, setRefreshCount] = useState(0);
   const [isAtTop, setIsAtTop] = useState(true);
   const [heroVisible, setHeroVisible] = useState(true);
+  const openCinemaRooms = useCallback(() => navigation.navigate('CinemaRooms'), [navigation]);
   const showContinueWatching = useNavigationPreferencesStore(
     state => state.showContinueWatching,
   );
@@ -393,6 +395,7 @@ const Home = ({navigation}: Props) => {
         <ScrollView contentContainerStyle={{flexGrow: 1, paddingTop: isTV ? 12 : 32, paddingBottom: isTV ? 0 : floatingTabBarInset}}>
           {revaMobile && <RevaHomeHeader />}
           {showContinueWatching && <ContinueWatching localOnly copperHome />}
+           <CinemaRoomsEntry onPress={openCinemaRooms} />
           <View style={{flex: 1, minHeight: 400}}>
             {hasInstalledProviders && installedProviders.length === 0 ? (
               <AppText role="bodyLarge" style={{padding: 20, color: colors.onSurfaceVariant}}>
@@ -516,6 +519,7 @@ const Home = ({navigation}: Props) => {
                     onOpenDrawer={openProviderWheel}
                   />
                   {showContinueWatching && <ContinueWatching copperHome />}
+                   <CinemaRoomsEntry onPress={openCinemaRooms} />
                 </>
               }
               ListFooterComponent={

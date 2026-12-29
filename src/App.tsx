@@ -10,6 +10,8 @@ import {
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import './global.css';
 import Home from './screens/home/Home';
+import {CinemaRooms, CinemaRoom} from './screens/home/CinemaRooms';
+import type {CinemaRoomId} from './lib/cinemaRooms/model';
 import Info from './screens/home/Info';
 import Player from './screens/home/Player';
 import {getInitialVideoIntent, subscribeVideoIntent, setVideoIntentsEnabled, supportsVideoIntents, videoIntentPlayerParams, type VideoIntentPayload} from './lib/services/videoIntent';
@@ -199,6 +201,8 @@ const applyRemoteDefaultChanges = (changedKeys: string[]) => {
 
 export type HomeStackParamList = {
   Home: undefined;
+  CinemaRooms: undefined;
+  CinemaRoom: {roomId: CinemaRoomId};
   Info: {link: string; provider?: string; poster?: string; refreshToken?: number};
   ScrollList: {
     filter: string;
@@ -525,6 +529,8 @@ function HomeStackScreen() {
       screenListeners={navigationWorkListeners}
       screenOptions={menuStackScreenOptions}>
       <HomeStack.Screen name="Home" component={Home} />
+      <HomeStack.Screen name="CinemaRooms" component={CinemaRooms} />
+      <HomeStack.Screen name="CinemaRoom" component={CinemaRoom} />
       <HomeStack.Screen name="Info" component={Info} />
       <HomeStack.Screen name="ScrollList" component={ScrollList} />
       <HomeStack.Screen name="Webview" component={WebView} />
