@@ -11,13 +11,13 @@
 ## Download for Android
 
 
-**[Download Reva 5.8.2 • ARM64 (61.8 MB)](https://github.com/Rakeshsah-dev/Reva/releases/download/v5.8.2/Reva-Copper-Cinema-5.8.2-arm64.apk)** — recommended for modern 64-bit Android phones.
+**[Download Reva 5.8.4 • ARM64](https://github.com/Rakeshsah-dev/Reva/releases/download/v5.8.4/Reva-Copper-Cinema-5.8.4-arm64.apk)** — recommended for modern 64-bit Android phones.
 
-**[Download Reva 5.8.2 • Universal (90.3 MB)](https://github.com/Rakeshsah-dev/Reva/releases/download/v5.8.2/Reva-Copper-Cinema-5.8.2-universal.apk)** — for ARM64 and older ARMv7-compatible devices.
+**[Download Reva 5.8.4 • Universal](https://github.com/Rakeshsah-dev/Reva/releases/download/v5.8.4/Reva-Copper-Cinema-5.8.4-universal.apk)** — for ARM64 and older ARMv7-compatible devices.
 
 Both standalone release APKs are signed with Reva's existing release certificate. No Expo account or development server is needed.
 
-[Release notes, checksums and exact build source](https://github.com/Rakeshsah-dev/Reva/releases/tag/v5.8.2) · [Changelog](CHANGELOG.md) · [Previous release (5.7.0)](https://github.com/Rakeshsah-dev/Reva/releases/tag/v5.7.0)
+[Release notes, checksums and exact build source](https://github.com/Rakeshsah-dev/Reva/releases/tag/v5.8.4) · [Changelog](CHANGELOG.md) · [Earlier release (5.7.0)](https://github.com/Rakeshsah-dev/Reva/releases/tag/v5.7.0)
 
 If you already have Reva, install the APK as an update. If Android reports a signing conflict, stop and back up your data before uninstalling anything.
 
@@ -56,7 +56,7 @@ The titles and sources shown are examples from the user's configured sources. Re
 | **Developer** | Rakesh Sah |
 | **Platform** | Android. No macOS, iOS or web installer is linked here. |
 | **Application ID** | `com.rakesh.reva` |
-| **Build source** | [5.8.2 exact build source](https://github.com/Rakeshsah-dev/Reva/commit/f4e8116e971a6dc28b08b7ec745653f17db6fff1) · [Development history](https://github.com/Rakeshsah-dev/Reva/commits/reva-copper-cinema/) |
+| **Build source** | [5.8.4 exact build source](https://github.com/Rakeshsah-dev/Reva/commit/f2d4d3c62a1a08435a7cc7eac6dabc519bd4cc3b) · [Development history](https://github.com/Rakeshsah-dev/Reva/commits/reva-copper-cinema/) |
 | **Project links** | [Report a Reva issue](https://github.com/Rakeshsah-dev/Reva/issues) · [Build history](https://github.com/Rakeshsah-dev/Reva/actions) |
 
 Reva is a player. It does not host movies, series or channels. Use only media and sources you’re authorized to access.
