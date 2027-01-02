@@ -103,6 +103,8 @@ class HttpDownloadModule(
         private const val WORKER_STOP_TIMEOUT_MS = 10_000L
 
         private val jobs = ConcurrentHashMap<String, HttpDownloadJob>()
+        // Serializes checkpoint publication, destination resets and offline snapshots.
+        private val checkpointGuard = Any()
         // Open fetchToFile calls by tag, so one HLS download can cancel its own.
         private val fileCalls = ConcurrentHashMap<String, MutableSet<Call>>()
         private val executor = Executors.newCachedThreadPool()
@@ -424,6 +426,77 @@ class HttpDownloadModule(
         }
     }
 
+    /** Copy only the proven contiguous local prefix, then remux it into a seekable
+     * short MP4. A sparse file itself is never handed to the player. */
+    @ReactMethod
+    fun preparePartialMp4(downloadId: String, destinationUri: String, outputPath: String, promise: Promise) {
+        executor.execute {
+            val output = File(outputPath)
+            val raw = File("$outputPath.prefix")
+            var authorizedOutput = false
+            try {
+                val previewRoot = File(reactContext.cacheDir, "reva-partial").canonicalFile
+                require(output.canonicalFile.parentFile?.parentFile == previewRoot &&
+                    output.name == "preview.mp4" && output.parentFile?.name?.matches(Regex("[0-9]+-[a-z0-9]+")) == true) { "Invalid preview destination" }
+                authorizedOutput = true
+                synchronized(checkpointGuard) {
+                    val job = jobs[downloadId]
+                    require(job == null || job.userPaused || !hasNetwork()) { "Pause the download first" }
+                    require(metadata.getString(metaKey(downloadId, "uri"), null) == destinationUri &&
+                        metadata.getBoolean(metaKey(downloadId, "durable"), false) &&
+                        metadata.getBoolean(metaKey(downloadId, "previewEligible"), false)) { "No verified local checkpoint yet" }
+                    val remaining = parseRanges(metadata.getString(metaKey(downloadId, "remaining"), null))
+                        ?: throw IOException("Download checkpoint unavailable")
+                    val total = metadata.getLong(metaKey(downloadId, "total"), -1L)
+                    require(remaining.zipWithNext().all { (a, b) -> a.end <= b.pos } &&
+                        (total <= 0L || remaining.all { it.end <= total })) { "Invalid download checkpoint" }
+                    val limit = remaining.firstOrNull()?.pos ?: total
+                    require(limit > 0L && (total <= 0L || limit <= total)) { "No continuous video downloaded yet" }
+                    reactContext.contentResolver.openFileDescriptor(Uri.parse(destinationUri), "r")?.use { descriptor ->
+                        FileInputStream(descriptor.fileDescriptor).use { input ->
+                            require(input.channel.size() >= limit) { "Partial file is missing data" }
+                            val bytes = min(limit, 256L * 1024 * 1024)
+                            FileOutputStream(raw).use { dest ->
+                                val buffer = ByteArray(BUFFER_SIZE)
+                                var left = bytes
+                                while (left > 0) {
+                                    val count = input.read(buffer, 0, min(left, buffer.size.toLong()).toInt())
+                                    if (count <= 0) throw EOFException("Partial file ended early")
+                                    dest.write(buffer, 0, count)
+                                    left -= count
+                                }
+                            }
+                        }
+                    } ?: throw IOException("Cannot access saved partial file")
+                }
+                val session = FFmpegKit.executeWithArguments(arrayOf(
+                    "-hide_banner", "-loglevel", "error", "-y",
+                    "-protocol_whitelist", "file", "-fflags", "+discardcorrupt",
+                    "-f", "mov", "-i", raw.path, "-map", "0:v:0", "-map", "0:a:0?",
+                    "-c", "copy", "-movflags", "+faststart", "-f", "mp4", output.path
+                ))
+                require(ReturnCode.isSuccess(session.returnCode) && output.isFile && output.length() > 0L) {
+                    "This MP4 needs more data or its video index before offline playback"
+                }
+                val retriever = android.media.MediaMetadataRetriever()
+                val duration = try {
+                    retriever.setDataSource(output.path)
+                    require(retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes")
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } finally { retriever.release() }
+                require(duration > 0L) { "No playable video is available yet" }
+                promise.resolve(Arguments.createMap().apply { putDouble("duration", duration / 1000.0) })
+            } catch (error: Exception) {
+                if (authorizedOutput) output.delete()
+                promise.reject("PARTIAL_NOT_READY", error.message ?: "Partial video is not ready")
+            } catch (error: Error) {
+                if (error is VirtualMachineError || error is ThreadDeath) throw error
+                if (authorizedOutput) output.delete()
+                promise.reject("PARTIAL_NOT_READY", "Local video preparation is unavailable")
+            } finally { if (authorizedOutput) raw.delete() }
+        }
+    }
+
     // Required by NativeEventEmitter.
     @ReactMethod fun addListener(eventName: String) = Unit
     @ReactMethod fun removeListeners(count: Double) = Unit
@@ -478,7 +551,7 @@ class HttpDownloadModule(
                 runCatching {
                     reactContext.contentResolver.delete(job.destinationUri, null, null)
                 }
-                clearMetadata(job.id)
+                runCatching { clearMetadata(job.id) }
             }
             job.cancelPromise?.resolve(null)
         }
@@ -517,6 +590,15 @@ class HttpDownloadModule(
                     parseRanges(metadata.getString(metaKey(job.id, "remaining"), null))
                 } else {
                     null
+                }
+                if (canUseValidator && savedTotal > 0L && savedRanges == null) {
+                    resetDestination(job, channel)
+                    throw IOException("Saved range map is missing; restarting safely")
+                }
+                if (savedRanges != null && (savedRanges.any { it.end > savedTotal } ||
+                    savedRanges.zipWithNext().any { (a, b) -> a.end > b.pos })) {
+                    resetDestination(job, channel)
+                    throw IOException("Saved range map is invalid; restarting safely")
                 }
                 if (savedRanges != null && fileSize == 0L && savedRanges.sumOf { it.remaining } < savedTotal) {
                     // The partial file was removed; the saved ranges no longer describe it.
@@ -573,7 +655,10 @@ class HttpDownloadModule(
                         // response to a partial file because that silently corrupts the video.
                         if (probeStart > 0L || savedRanges != null) {
                             try {
-                                channel.truncate(0L)
+                                synchronized(checkpointGuard) {
+                                    clearMetadata(job.id)
+                                    channel.truncate(0L)
+                                }
                             } catch (error: Exception) {
                                 throw DestinationException("Unable to reset the SAF destination", error)
                             }
@@ -584,11 +669,19 @@ class HttpDownloadModule(
                         segments.add(Segment(0L, if (length > 0L) length else Long.MAX_VALUE))
                     }
 
-                    saveMetadata(job, response, totalBytes)
+                    val verifiedOrigin = synchronized(checkpointGuard) {
+                        val eligible = segments.firstOrNull()?.pos == 0L &&
+                            segments.sumOf { it.remaining } == (if (totalBytes > 0L) totalBytes else Long.MAX_VALUE) ||
+                            (canUseValidator && metadata.getBoolean(metaKey(job.id, "previewEligible"), false) &&
+                                metadata.getBoolean(metaKey(job.id, "durable"), false))
+                        saveMetadata(job, response, totalBytes, segments, eligible)
+                        eligible
+                    }
                     val responseValidator = response.header("ETag") ?: response.header("Last-Modified")
                     val transfer = SegmentedTransfer(
                         job, channel, segments, totalBytes, splittable,
                         validator = if (splittable) responseValidator ?: validator else null,
+                        previewEligible = verifiedOrigin,
                     )
                     handedOff = true
                     val result = try {
@@ -626,6 +719,7 @@ class HttpDownloadModule(
         private val totalBytes: Long,
         private val splittable: Boolean,
         private val validator: String?,
+        private val previewEligible: Boolean,
     ) {
         private val lock = Object()
         private var active = 0
@@ -905,14 +999,20 @@ class HttpDownloadModule(
             error.status == 429 || error.status == 503
 
         private fun persistRemaining() {
-            if (totalBytes <= 0L) return
-            val ranges = synchronized(lock) {
-                segments.filter { it.remaining > 0L }.joinToString(",") { "${it.pos}-${it.end}" }
+            synchronized(checkpointGuard) {
+                val ranges = synchronized(lock) {
+                    segments.filter { it.remaining > 0L }.joinToString(",") { "${it.pos}-${it.end}" }
+                }
+                // Prism-inspired checkpoint barrier: publish only bytes already forced to disk.
+                // Later writes are deliberately not counted in this checkpoint.
+                channel.force(false)
+                check(metadata.edit()
+                    .putLong(metaKey(job.id, "total"), totalBytes)
+                    .putString(metaKey(job.id, "remaining"), ranges)
+                    .putBoolean(metaKey(job.id, "durable"), true)
+                    .putBoolean(metaKey(job.id, "previewEligible"), previewEligible)
+                    .commit()) { "Unable to save download checkpoint" }
             }
-            metadata.edit()
-                .putLong(metaKey(job.id, "total"), totalBytes)
-                .putString(metaKey(job.id, "remaining"), ranges)
-                .apply()
         }
     }
 
@@ -938,11 +1038,13 @@ class HttpDownloadModule(
 
     private fun resetDestination(job: HttpDownloadJob, channel: FileChannel) {
         try {
-            channel.truncate(0L)
+            synchronized(checkpointGuard) {
+                clearMetadata(job.id)
+                channel.truncate(0L)
+            }
         } catch (error: Exception) {
             throw DestinationException("Unable to reset the SAF destination", error)
         }
-        clearMetadata(job.id)
     }
 
     private fun waitWhilePaused(job: HttpDownloadJob) {
@@ -1001,8 +1103,8 @@ class HttpDownloadModule(
         else -> false
     }
 
-    private fun saveMetadata(job: HttpDownloadJob, response: Response, totalBytes: Long) {
-        metadata.edit()
+    private fun saveMetadata(job: HttpDownloadJob, response: Response, totalBytes: Long, segments: List<Segment>, previewEligible: Boolean) {
+        check(metadata.edit()
             .putString(metaKey(job.id, "url"), job.url)
             .putString(metaKey(job.id, "uri"), job.destinationUri.toString())
             .remove(metaKey(job.id, "etag"))
@@ -1012,23 +1114,29 @@ class HttpDownloadModule(
                 response.header("Last-Modified")?.let {
                     putString(metaKey(job.id, "lastModified"), it)
                 }
-                if (response.code != 206 || totalBytes <= 0L) {
-                    remove(metaKey(job.id, "total"))
-                    remove(metaKey(job.id, "remaining"))
-                }
+                putLong(metaKey(job.id, "total"), totalBytes)
+                putString(metaKey(job.id, "remaining"), segments.joinToString(",") { "${it.pos}-${it.end}" })
+                // Initial records may descend from a legacy checkpoint; expose for
+                // preview only after the first successful force+commit.
+                putBoolean(metaKey(job.id, "durable"), false)
+                putBoolean(metaKey(job.id, "previewEligible"), previewEligible)
             }
-            .apply()
+            .commit()) { "Unable to save initial download checkpoint" }
     }
 
     private fun clearMetadata(downloadId: String) {
-        metadata.edit()
+        synchronized(checkpointGuard) {
+        check(metadata.edit()
             .remove(metaKey(downloadId, "url"))
             .remove(metaKey(downloadId, "uri"))
             .remove(metaKey(downloadId, "etag"))
             .remove(metaKey(downloadId, "lastModified"))
             .remove(metaKey(downloadId, "total"))
             .remove(metaKey(downloadId, "remaining"))
-            .apply()
+            .remove(metaKey(downloadId, "durable"))
+            .remove(metaKey(downloadId, "previewEligible"))
+            .commit()) { "Unable to clear download checkpoint" }
+        }
     }
 
     private fun metaKey(downloadId: String, field: String) = "$downloadId:$field"

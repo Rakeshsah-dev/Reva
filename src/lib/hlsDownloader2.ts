@@ -404,6 +404,74 @@ const writeLocalPlaylist = async (track: DownloadTrack, tempDir: string) => {
   return playlistPath;
 };
 
+/** Build a closed offline playlist using only consecutive, completed files.
+ * The checkpoint identifies the precise variant/track layout. Never consult
+ * a remote URL while preparing playback. */
+export const preparePartialHls = async (tempDir: string, previewDir: string) => {
+  if (!canFinalizeHls) throw new Error('Local video preparation is unavailable');
+  const checkpointPath = `${tempDir}/resume.json`;
+  const checkpoint: HlsCheckpoint = JSON.parse(await RNFS.readFile(checkpointPath, 'utf8'));
+  if (checkpoint.version !== 1) throw new Error('No supported local checkpoint');
+  const identity = JSON.parse(checkpoint.identity) as {video: M3U8Data; audio?: M3U8Data};
+  if (!identity.video || identity.video.isLive || identity.audio?.isLive) {
+    throw new Error('Partial offline playback requires an on-demand video');
+  }
+  let copiedBytes = 0;
+  const copy = async (name: string) => {
+    const from = `${tempDir}/${name}`;
+    const size = await fileSize(from);
+    if (size <= 0 || copiedBytes + size > 256 * 1024 * 1024) return false;
+    await RNFS.copyFile(from, `${previewDir}/${name}`);
+    if (await fileSize(`${previewDir}/${name}`) !== size) throw new Error('Saved segment changed');
+    copiedBytes += size;
+    return true;
+  };
+  const snapshot = async (name: string, data: M3U8Data): Promise<DownloadTrack> => {
+    const track: DownloadTrack = {name, data: {...data, segments: [], totalDuration: 0}, paths: [], initPaths: new Map()};
+    for (const segment of data.segments) {
+      if (segment.index !== track.paths.length || !Number.isFinite(segment.duration) || segment.duration <= 0) break;
+      const init = segment.initSegmentUrl;
+      if (init && !track.initPaths.has(init)) {
+        const initName = `${name}_init_${track.initPaths.size}.mp4`;
+        if (!await copy(initName)) break;
+        track.initPaths.set(init, `${previewDir}/${initName}`);
+      }
+      const filename = `${name}_${track.paths.length}.ts`;
+      if (!await copy(filename)) break;
+      track.paths.push(`${previewDir}/${filename}`);
+      track.data.segments.push(segment);
+      track.data.totalDuration += segment.duration;
+    }
+    return track;
+  };
+  // Give separate audio a fair share of the snapshot budget.
+  const audio = identity.audio ? await snapshot('audio', identity.audio) : null;
+  const video = await snapshot('video', identity.video);
+  if (audio) {
+    while (video.data.segments.length > 0 && video.data.totalDuration > audio.data.totalDuration + 0.05) {
+      video.data.totalDuration -= video.data.segments.pop()!.duration;
+      video.paths.pop();
+    }
+    // Keep enough audio to cover the chosen video prefix, not the entire saved audio track.
+    while (audio.data.segments.length > 1 &&
+      audio.data.totalDuration - audio.data.segments[audio.data.segments.length - 1].duration >= video.data.totalDuration) {
+      audio.data.totalDuration -= audio.data.segments.pop()!.duration;
+      audio.paths.pop();
+    }
+  }
+  if (!video.data.segments.length || (audio && !audio.data.segments.length)) {
+    throw new Error('Wait for the first complete video and audio segments');
+  }
+  const current: HlsCheckpoint = JSON.parse(await RNFS.readFile(checkpointPath, 'utf8'));
+  if (current.identity !== checkpoint.identity) throw new Error('Download changed; try again');
+  const videoPlaylist = await writeLocalPlaylist(video, previewDir);
+  const audioPlaylist = audio ? await writeLocalPlaylist(audio, previewDir) : null;
+  const output = `${previewDir}/preview.mp4`;
+  const result = await nativeFetcher!.finalizeHls!(videoPlaylist, audioPlaylist, output);
+  if (!Number.isFinite(result.duration) || result.duration <= 0) throw new Error('No playable video available yet');
+  return {path: output, duration: result.duration};
+};
+
 export const hlsDownloader2 = async ({
   videoUrl,
   downloadId,
@@ -486,8 +554,9 @@ export const hlsDownloader2 = async ({
         initPaths: new Map(),
       });
     }
-    const jobs: {url: string; path: string}[] = [];
+    const jobs: {url: string; path: string; time: number}[] = [];
     for (const track of tracks) {
+      let time = 0;
       for (const segment of track.data.segments) {
         if (
           segment.initSegmentUrl &&
@@ -495,13 +564,15 @@ export const hlsDownloader2 = async ({
         ) {
           const initPath = `${tempDir}/${track.name}_init_${track.initPaths.size}.mp4`;
           track.initPaths.set(segment.initSegmentUrl, initPath);
-          jobs.push({url: segment.initSegmentUrl, path: initPath});
+          jobs.push({url: segment.initSegmentUrl, path: initPath, time});
         }
         const segmentPath = `${tempDir}/${track.name}_${segment.index}.ts`;
         track.paths.push(segmentPath);
-        jobs.push({url: segment.url, path: segmentPath});
+        jobs.push({url: segment.url, path: segmentPath, time});
+        time += segment.duration;
       }
     }
+    jobs.sort((a, b) => a.time - b.time);
 
     const checkpointPath = `${tempDir}/resume.json`;
     // Keep full URLs, sequence numbers and track structure. Changed signed URLs

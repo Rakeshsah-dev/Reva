@@ -1,3 +1,4 @@
+import {deletePartialPreview} from '../../lib/partialDownloadPlayback';
 import {iosFiles} from '../../platform/iosFiles';
 import {topControlPillStyle} from '../../lib/player/topControlPillStyle';
 import {playbackTimeline, liveTimeLabel, type LiveTimelineEvent} from '../../lib/player/liveTimeline';
@@ -620,6 +621,12 @@ const SidebarEpisodeRow = React.memo<SidebarEpisodeRowProps>(
 const Player = ({route}: Props): React.JSX.Element => {
   const [syncReady, setSyncReady] = useState(false);
   const offlineOnly = route.params.offlineOnly === true;
+  const partialPreview = offlineOnly && route.params.partialPreview === true;
+  useEffect(() => {
+    const preview = route.params.directUrl;
+    if (!partialPreview || !preview) return;
+    return () => { void deletePartialPreview(preview); };
+  }, [partialPreview, route.params.directUrl]);
 
   useEffect(() => {
     if (offlineOnly || route.params.localContent || !settingsStorage.isSyncEnabled()) {
@@ -1188,7 +1195,7 @@ const Player = ({route}: Props): React.JSX.Element => {
     usePlayerProgress({
       activeEpisode,
       onProgressSaved: saveContinueWatchingProgress,
-      disabled: isAdultContent,
+      disabled: isAdultContent || partialPreview,
     });
 
   const [isPaused, setIsPaused] = useState(false);
@@ -1950,6 +1957,11 @@ const Player = ({route}: Props): React.JSX.Element => {
   ]);
 
   const handleVideoEnd = useCallback(() => {
+    if (partialPreview) {
+      Toast.show('End of downloaded part. Resume the download to watch more.', Toast.LONG);
+      setIsPaused(true);
+      return;
+    }
     if (consumeEpisodeEnd()) return;
     const allowed = shouldAutoPlayNext({
       enabled: settingsStorage.isAutoPlayNextEpisodeEnabled(),
@@ -1958,7 +1970,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       isMovie: route.params?.type === 'movie',
     });
     if (allowed) setAutoNextVisible(true);
-  }, [hasNextEpisode, isCasting, route.params?.type, consumeEpisodeEnd]);
+  }, [hasNextEpisode, isCasting, route.params?.type, consumeEpisodeEnd, partialPreview]);
 
   // Going back in the video means the viewer is not done with it yet.
   const handleVideoSeek = useCallback(
@@ -2044,7 +2056,7 @@ const Player = ({route}: Props): React.JSX.Element => {
 
       if (offlineOnly) {
         Toast.show(
-          'Cannot play the saved file. Check that the download is complete and still accessible.',
+          partialPreview ? 'This saved part is not playable yet. Download more and try again.' : 'Cannot play the saved file. Check that the download is complete and still accessible.',
           Toast.LONG,
         );
         navigation.goBack();
@@ -2218,6 +2230,7 @@ const Player = ({route}: Props): React.JSX.Element => {
       markStreamsOnline,
       navigation,
       offlineOnly,
+      partialPreview,
       refreshLinks,
       route.params.localContent,
       setSelectedStream,

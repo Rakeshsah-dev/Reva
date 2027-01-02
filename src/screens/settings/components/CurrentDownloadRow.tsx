@@ -1,3 +1,8 @@
+import {canWatchSavedPart, prepareSavedPart, partialPlayerParams, deletePartialPreview} from '../../../lib/partialDownloadPlayback';
+import {useNavigation} from '@react-navigation/native';
+import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import type {RootStackParamList} from '../../../App';
+import {showAppDialog} from '../../../lib/zustand/appDialogStore';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, {useEffect, useState} from 'react';
 import {Image, Text, View} from 'react-native';
@@ -47,6 +52,43 @@ const getSubtitle = (item: DownloadItem): string => {
   return (
     [item.seasonTitle, item.episodeName].filter(Boolean).join(' • ') ||
     'Episode'
+  );
+};
+
+const WatchSavedPart = ({item, primary}: {item: DownloadItem; primary: string}) => {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const colors = useM3Colors();
+  const [busy, setBusy] = useState(false);
+  const busyRef = React.useRef(false);
+  const mounted = React.useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const focusBorderColor = useTVFocusBorderColor();
+  const watch = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    let path: string | undefined;
+    try {
+      const preview = await prepareSavedPart(item);
+      path = preview.path;
+      if (!mounted.current || !navigation.isFocused()) { await deletePartialPreview(path); return; }
+      navigation.navigate('Player', partialPlayerParams(item, preview.path));
+    } catch (error) {
+      if (path) await deletePartialPreview(path);
+      if (mounted.current) showAppDialog({title: 'Saved part not ready', message: error instanceof Error ? error.message : 'Download more and try again.', actions: [{label: 'OK'}]});
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
+  return (
+    <TVFocusable accessibilityRole="button" accessibilityLabel={`Watch saved part of ${item.title}`}
+      accessibilityState={{disabled: busy, busy}} onPress={watch}
+      borderRadius={14} focusBorderColor={focusBorderColor}
+      style={{marginTop: 10, minHeight: 44, borderRadius: 14, paddingHorizontal: 12, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', backgroundColor: colors.secondaryContainer}}>
+      <MaterialCommunityIcons name="play-circle-outline" size={20} color={primary} />
+      <Text style={{color: colors.onSecondaryContainer, marginLeft: 8, fontWeight: '600'}}>{busy ? 'Preparing local video…' : 'Watch saved part offline'}</Text>
+    </TVFocusable>
   );
 };
 
@@ -251,6 +293,7 @@ const CurrentDownloadRow = ({
         </Text>
       )}
 
+      {canWatchSavedPart(item) && <WatchSavedPart item={item} primary={primary} />}
       <View className="mt-3 flex-row justify-end gap-2">
         {item.status === 'queued' && (
           <TVFocusable

@@ -227,6 +227,8 @@ export type RootStackParamList = {
     directUrl?: string;
     /** Entered through Downloads: use only the saved file on this device. */
     offlineOnly?: boolean;
+    /** Temporary remux of proven contiguous local bytes; never mark the original as watched. */
+    partialPreview?: boolean;
     localContent?: boolean;
     externalVideo?: {mimeType: string};
     type: string;
