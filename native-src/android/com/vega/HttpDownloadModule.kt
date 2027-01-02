@@ -339,7 +339,7 @@ class HttpDownloadModule(
                 if (error is VirtualMachineError || error is ThreadDeath) throw error
                 File(outputPath).delete()
                 promise.reject("MUX_NATIVE_UNAVAILABLE",
-                    "Video finalization is unavailable on this device. Update Vega to a build with matching FFmpeg libraries.", error)
+                    "Video finalization is unavailable on this device. Update Reva to a build with matching FFmpeg libraries.", error)
             }
         }.apply { isDaemon = true }.start()
     }
@@ -381,7 +381,7 @@ class HttpDownloadModule(
                 if (error is VirtualMachineError || error is ThreadDeath) throw error
                 output.delete()
                 promise.reject("HLS_NATIVE_UNAVAILABLE",
-                    "Video finalization is unavailable on this device. Update Vega to a build with matching FFmpeg libraries.", error)
+                    "Video finalization is unavailable on this device. Update Reva to a build with matching FFmpeg libraries.", error)
             }
         }.apply { isDaemon = true }.start()
     }

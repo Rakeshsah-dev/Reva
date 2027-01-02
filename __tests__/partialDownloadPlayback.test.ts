@@ -46,6 +46,33 @@ describe('partial offline snapshot', () => {
     expect(mockFiles.get('/preview/video.m3u8')).toContain('URI="video_init_0.mp4"');
     expect(mockFinalize).toHaveBeenCalledWith('/preview/video.m3u8','/preview/audio.m3u8','/preview/preview.mp4');
   });
+  it('copies exact saved byte ranges and only already-saved HLS keys into a local playlist', async () => {
+    const video = [
+      {...segment(0, 'https://example.test/init'), initRange: {start: 0, end: 3},
+        range: {start: 100, end: 107}, key: {uri: 'https://example.test/key'}},
+      {...segment(1, 'https://example.test/init'), initRange: {start: 4, end: 7},
+        range: {start: 108, end: 115}, key: {uri: 'https://example.test/key2'}},
+    ];
+    checkpoint({...data(video), mediaSequence: 42} as ReturnType<typeof data>);
+    mockFiles.set('/segments/video_init_0.mp4', 'init');
+    mockFiles.set('/segments/video_0.ts', '12345678');
+    mockFiles.set('/segments/video_key_0.key.part', '1234567890123456');
+    await expect(preparePartialHls('/segments', '/preview')).rejects.toThrow('first complete');
+    expect(mockFinalize).not.toHaveBeenCalled();
+    mockFiles.set('/segments/video_key_0.key', '1234567890123456');
+    mockFiles.set('/segments/video_key_1.key', '1234567890123456');
+    mockFiles.set('/segments/video_init_1.mp4', 'init');
+    mockFiles.set('/segments/video_1.ts', 'short');
+    await expect(preparePartialHls('/segments', '/preview')).resolves.toBeDefined();
+    const playlist = mockFiles.get('/preview/video.m3u8')!;
+    expect(playlist).toContain('#EXT-X-MEDIA-SEQUENCE:42');
+    expect(playlist).toContain('URI="video_key_0.key"');
+    expect(playlist).toContain('URI="video_init_0.mp4"');
+    expect(playlist).not.toContain('video_1.ts');
+    expect(playlist).not.toContain('video_key_1.key');
+    expect(playlist).not.toContain('https://');
+    expect(mockFinalize).toHaveBeenCalledTimes(1);
+  });
   it('routes exclusively to local snapshot and suppresses other types and ongoing transfers', () => {
     const item={id:'test',title:'Demo',type:'movie',sourceType:'http',status:'paused',downloadedBytes:100,videoType:'mp4',finalDocumentUri:'content://local/doc',url:'https://example.test/movie.mp4'} as DownloadItem;
     expect(canWatchSavedPart(item)).toBeTruthy();

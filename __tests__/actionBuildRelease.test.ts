@@ -64,6 +64,7 @@ const createMockGithub = ({
       paginate,
       rest: {
         repos: {
+          compareCommits: jest.fn(async () => ({data: {status: 'ahead', files: [{filename: 'src/App.tsx'}]}})),
           listReleases,
           createRelease,
           deleteRelease,

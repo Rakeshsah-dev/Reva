@@ -1,3 +1,4 @@
+import type {DownloadOption} from '../providers/types';
 import {AppState} from 'react-native';
 import {create} from 'zustand';
 import {
@@ -48,7 +49,11 @@ export interface DownloadItem {
   seasonTitle?: string;
   episodeIndex?: number;
   type: 'movie' | 'series';
+  isAnime?: boolean;
   imdbId?: string;
+  tmdbId?: number | string;
+  seasonNumber?: number;
+  episodeNumber?: number;
   url: string;
   poster?: string;
   background?: string;
@@ -60,6 +65,7 @@ export interface DownloadItem {
   subtitles?: DownloadSubtitle[];
   server?: string;
   quality?: string;
+  downloadOption?: DownloadOption;
   isSubtitle?: boolean;
   videoType?: string | null;
   sourceType: DownloadSourceType;
@@ -97,13 +103,18 @@ export type DownloadMediaInput = Pick<
   | 'seasonTitle'
   | 'episodeIndex'
   | 'type'
+  | 'isAnime'
   | 'imdbId'
+  | 'tmdbId'
+  | 'seasonNumber'
+  | 'episodeNumber'
   | 'poster'
   | 'background'
   | 'synopsis'
   | 'provider'
   | 'server'
   | 'quality'
+  | 'downloadOption'
   | 'isSubtitle'
   | 'infoUrl'
   | 'sourceLink'
@@ -486,6 +497,7 @@ export const useDownloadsStore = create<DownloadState>()(
               canPause: false,
               canResume: false,
               headers: undefined,
+              downloadOption: undefined,
             }),
           };
         });

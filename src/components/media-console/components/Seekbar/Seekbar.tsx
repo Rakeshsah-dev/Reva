@@ -14,15 +14,19 @@ import {
   Image,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
 } from 'react-native';
 import {styles} from './styles';
+import {controlForegroundColor} from '../../../../lib/player/controlStyle';
 import {formatTime} from '../../utils';
 import type {SkipInterval} from '../../../../lib/providers/types';
+import {activeChapterFor, type Chapter} from '../../../../lib/player/chapters';
 
 interface SeekbarProps {
   controlScale?: number;
   seekbarScale?: number;
+  controlOpacity?: number;
   seekerFillWidth: number;
   seekerPosition: number;
   seekColor: string;
@@ -43,6 +47,7 @@ interface SeekbarProps {
   thumbnailLoading: boolean;
   snapPosition: number | null;
   skips?: SkipInterval[];
+  chapters?: Chapter[];
 }
 
 const PREVIEW_WIDTH = 160;
@@ -51,6 +56,7 @@ export const Seekbar = ({
   seekColor,
   controlScale = 1,
   seekbarScale = 1,
+  controlOpacity = 1,
   seekerFillWidth,
   seekerPosition,
   cachedPosition,
@@ -70,6 +76,7 @@ export const Seekbar = ({
   thumbnailLoading,
   snapPosition,
   skips,
+  chapters,
 }: SeekbarProps) => {
   // Keep the playback position from before the drag: `time` follows the thumb
   // while seeking and cannot serve as the offset baseline.
@@ -92,8 +99,12 @@ export const Seekbar = ({
   );
   const live = timeline?.isLive === true;
   const canSeek = timeline?.canSeek ?? duration > 0;
+  const previewChapter = useMemo(
+    () => (seeking ? activeChapterFor(chapters, previewTime) : undefined),
+    [seeking, chapters, previewTime],
+  );
   const timestampStyle = {
-    color: 'rgba(255, 255, 255, 0.92)',
+    color: controlForegroundColor(controlOpacity),
     fontSize: 12 * controlScale,
     lineHeight: 16 * controlScale,
     includeFontPadding: false,
@@ -171,6 +182,13 @@ export const Seekbar = ({
                 <ActivityIndicator size="small" color="#fff" />
               </View>
             ) : null}
+            {previewChapter ? (
+              <View style={styles.previewChapterContainer}>
+                <Text numberOfLines={1} style={styles.previewChapter}>
+                  {previewChapter.title}
+                </Text>
+              </View>
+            ) : null}
             <View style={styles.previewTimestampContainer}>
               <Text style={styles.previewTimestamp}>
                 {(() => {
@@ -203,10 +221,29 @@ export const Seekbar = ({
             </View>
           </View>
         ) : null}
+        {/* Apply control opacity once to the whole bar so the track never shows through the knob. */}
+        {/* Offscreen compositing clips to bounds, so pad the layer past the
+            track ends and let the knob draw fully at 0% and 100%. */}
+        <View
+          style={{
+            position: 'absolute',
+            top: -12 * size,
+            bottom: -12 * size,
+            left: -12 * size,
+            right: -12 * size,
+            opacity: controlOpacity,
+          }}
+          needsOffscreenAlphaCompositing={controlOpacity < 1}
+          pointerEvents="none">
+        <View style={{flex: 1, margin: 12 * size}} pointerEvents="none">
         <View
           style={[
             styles.track,
-            {height: 2 * size, top: 9 * size, borderRadius: size},
+            {
+              height: 2 * size,
+              top: 9 * size,
+              borderRadius: size,
+            },
           ]}
           onLayout={event => {
             const width = event.nativeEvent.layout.width;
@@ -281,6 +318,33 @@ export const Seekbar = ({
                 return gaps;
               })
             : null}
+          {duration > 0 && trackWidth > 0 && chapters && chapters.length > 0
+            ? chapters.map((chapter, idx) => {
+                if (chapter.start <= 0 || chapter.start >= duration) return null;
+                const overlapsSkip = skips?.some(
+                  skip =>
+                    Math.abs(skip.from - chapter.start) < 0.75 ||
+                    Math.abs(skip.to - chapter.start) < 0.75,
+                );
+                if (overlapsSkip) return null;
+                const leftPos = (chapter.start / duration) * trackWidth;
+                return (
+                  <View
+                    key={`chapter-${idx}-${chapter.start}`}
+                    style={{
+                      position: 'absolute',
+                      left: Math.max(0, leftPos - 1.25 * size),
+                      top: 0,
+                      width: 2.5 * size,
+                      height: 2 * size,
+                      backgroundColor: '#000000',
+                      zIndex: 3,
+                    }}
+                    pointerEvents="none"
+                  />
+                );
+              })
+            : null}
         </View>
         {seeking && snapPosition !== null ? (
           <View
@@ -337,6 +401,8 @@ export const Seekbar = ({
             ]}
             pointerEvents="none"
           />
+        </View>
+        </View>
         </View>
       </View>
       {!live && <Pressable

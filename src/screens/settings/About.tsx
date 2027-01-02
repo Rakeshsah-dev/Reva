@@ -3,6 +3,7 @@ import React, {useState, useCallback} from 'react';
 import {View, Linking, BackHandler, Platform} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import * as Application from 'expo-application';
+import {getEmbeddedAppExtra} from '../../lib/appBuildConfig';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {Toast} from '../../platform/feedback';
 import {SettingsSearchScrollView} from '../../components/ui/SettingsSearchTarget';
@@ -144,14 +145,17 @@ const About = ({navigation}: any) => {
           />
 
           <SettingsRow
-            title="Open-source credits"
-            description="Based on Vega and its open-source dependencies"
+            title="Unofficial modification of Vega"
+            description="Based on Vega, developed by Vega Org and its contributors. https://github.com/vega-org/vega-app"
             icon="file-document-outline"
-            divider={false}
             onPress={() => Linking.openURL(
               'https://github.com/vega-org/vega-app'
             )}
           />
+          <SettingsRow title="Corresponding source"
+            description="Reva 5.8.7 source, license and changes · maintained by Rakesh Sah"
+            icon="code-tags" divider={false}
+            onPress={() => Linking.openURL(String(getEmbeddedAppExtra().correspondingSourceUrl || 'https://github.com/Rakeshsah-dev/Reva/tree/reva-upstream-587'))} />
         </SettingsSection>
 
         {isRevaUpdaterAvailable() && (
@@ -196,6 +200,18 @@ const About = ({navigation}: any) => {
             />
           </SettingsSection>
         )}
+
+        <AppText
+          role="bodySmall"
+          style={{
+            color: colors.onSurfaceVariant,
+            paddingHorizontal: 16,
+            paddingVertical: 24,
+            textAlign: 'center',
+          }}>
+          Reva uses TMDB and the TMDB APIs but is not endorsed, certified, or
+          otherwise approved by TMDB.
+        </AppText>
       </SettingsSearchScrollView>
       {blurElement}
 

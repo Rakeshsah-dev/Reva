@@ -21,6 +21,7 @@ import SearchField, {type SearchFieldRef} from '../components/ui/SearchField';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../components/tv';
 import {isTV} from '../lib/tv';
+import {isLowMemoryTV, tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {useFloatingTabBarInset} from '../components/navigation/FloatingTabBarInsetContext';
 
 
@@ -92,8 +93,8 @@ const SearchResultItem = memo(
 
 
 
-const HeaderContainer = isTV ? View : Animated.View;
-const AnimatedContainer = Animated.View;
+const HeaderContainer = isTV || isLowMemoryTV ? View : Animated.View;
+const EmptyContainer = isTV || isLowMemoryTV ? View : Animated.View;
 
 const Search = () => {
   const colors = useM3Colors();
@@ -117,7 +118,7 @@ const Search = () => {
   useEffect(() => {
     const tabNavigation =
       navigation.getParent<BottomTabNavigationProp<TabStackParamList>>();
-    if (!tabNavigation) {
+    if (!tabNavigation || tabNavigation.getState?.()?.type !== 'tab') {
       return;
     }
 
@@ -390,6 +391,7 @@ const Search = () => {
           ) : searchResults.length > 0 ? (
             <TVFocusGuide trapFocusLeft={true} trapFocusRight={true} autoFocus={false} style={{flex: 1}}>
               <FlatList
+                scrollAnimationEnabled={tvScrollAnimationEnabled}
                 data={searchResults}
                 keyExtractor={searchResultKeyExtractor}
                 renderItem={renderSearchResult}
@@ -416,8 +418,10 @@ const Search = () => {
             </View>
           ) : (
             // Empty State - Only show when no history and no results
-            <AnimatedContainer
-              entering={FadeInDown.duration(300)}
+            <EmptyContainer
+              {...(!isTV && !isLowMemoryTV
+                ? {entering: FadeInDown.duration(300)}
+                : {})}
               className="items-center justify-center flex-1 px-8">
               <View style={{marginBottom: 20, borderWidth: 1, borderColor: colors.outlineVariant, borderRadius: 5, padding: 19}}>
                 <MaterialCommunityIcons
@@ -436,7 +440,7 @@ const Search = () => {
                 className="mt-1 text-center text-m3-on-surface-variant">
                 Search by title, then browse every provider in one place
               </AppText>
-            </AnimatedContainer>
+            </EmptyContainer>
           )}
         </View>
       </View>

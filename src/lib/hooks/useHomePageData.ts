@@ -1,3 +1,4 @@
+import {isProviderCacheDisabled, useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Image} from 'react-native';
 import {scheduleWhenIdle} from '../performance/idleWork';
@@ -10,6 +11,7 @@ import {cacheStorage} from '../storage';
 import {deduplicatePosts} from '../providers/deduplicatePosts';
 import type {Post} from '../providers/types';
 import {readHomeCache, encodeHomeCache, HOME_FRESH_MS} from './homeCache';
+import type {FeedCatalogFilters} from '../feed/feedTypes';
 
 // Progressive loading keeps unchanged rows by reference. Avoid re-deduplicating
 // the whole catalogue every time one more row completes.
@@ -26,22 +28,32 @@ const normalizeHomePosts = (data: HomePageData[]) =>
 interface UseHomePageDataOptions {
   provider: Content['provider'];
   enabled?: boolean;
+  rowFilters?: Record<string, FeedCatalogFilters>;
 }
 
 export const useHomePageData = ({
   provider,
   enabled = true,
+  rowFilters,
 }: UseHomePageDataOptions) => {
   const queryClient = useQueryClient();
+  const installedOptOut = useProviderCacheDisabled(provider.value);
+  const noCache = installedOptOut || provider.disableCache === true;
+  const filtersKey = rowFilters ? JSON.stringify(rowFilters) : '';
   const scope = [
     provider.source?.author || '',
     provider.source?.url || '',
     provider.value,
     provider.version,
+    ...cacheScope(noCache),
   ];
-  const cacheKey = 'homeData:' + JSON.stringify(scope);
-  const queryKey = ['homePageData', ...scope];
-  const saved = useMemo(() => readHomeCache(cacheStorage.getString(cacheKey)), [cacheKey]);
+  const cacheKey = filtersKey
+    ? 'homeData:' + JSON.stringify([...scope, filtersKey])
+    : 'homeData:' + JSON.stringify(scope);
+  const queryKey = filtersKey
+    ? ['homePageData', ...scope, filtersKey]
+    : ['homePageData', ...scope];
+  const saved = useMemo(() => noCache ? undefined : readHomeCache(cacheStorage.getString(cacheKey)), [cacheKey, noCache]);
   const catalogOptions = {
     queryKey: ['homeCatalog', ...scope],
     queryFn: async ({signal}: {signal: AbortSignal}) => {
@@ -53,12 +65,12 @@ export const useHomePageData = ({
     },
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
+    ...(noCache && transientOptions),
   };
   const catalogQuery = useQuery({
     ...catalogOptions,
     enabled: enabled && !!provider.value,
-    initialData: () => saved?.savedAt ? saved.rows.map(({title, filter}) => ({title, filter})) : undefined,
-    initialDataUpdatedAt: () => saved?.savedAt ?? 0,
+
   });
   const query = useQuery<HomePageData[], Error>({
     queryKey,
@@ -67,7 +79,8 @@ export const useHomePageData = ({
       const catalogs = await queryClient.fetchQuery(catalogOptions);
       return getHomePageData(provider, signal, {
         catalogs,
-        previousData: queryClient.getQueryData<HomePageData[]>(queryKey),
+        previousData: noCache ? undefined : queryClient.getQueryData<HomePageData[]>(queryKey),
+        rowFilters,
         onCategory: data => {
           // Cancellation retains manual cache writes. Keep partial results
           // stale so returning resumes unfinished rows immediately; query
@@ -80,6 +93,7 @@ export const useHomePageData = ({
     enabled: enabled && !!provider.value,
     staleTime: HOME_FRESH_MS,
     gcTime: 10 * 60 * 1000,
+    ...(noCache && transientOptions),
     retry: (count, error) => error.name !== 'AbortError' && count < 2,
     initialData: () => saved?.rows,
     initialDataUpdatedAt: () => saved?.savedAt ?? 0,
@@ -87,16 +101,16 @@ export const useHomePageData = ({
   });
   useEffect(() => {
     const rows = query.data;
-    if (!rows?.some(row => row.Posts?.length)) return;
+    if (noCache || !rows?.some(row => row.Posts?.length)) return;
     // Retain useful partial results as well: interrupted loads resume instead
     // of returning to a blank catalogue after an app restart.
     const savedAt = !query.isFetching && !query.isError &&
       rows.every(row => !row.isLoading && !row.error) ? query.dataUpdatedAt : 0;
-    const task = scheduleWhenIdle(() =>
-      cacheStorage.setString(cacheKey, encodeHomeCache(rows, savedAt)),
-    );
+    const task = scheduleWhenIdle(() => {
+      if (!isProviderCacheDisabled(provider.value)) cacheStorage.setString(cacheKey, encodeHomeCache(rows, savedAt));
+    });
     return task;
-  }, [cacheKey, query.data, query.isFetching, query.isError, query.dataUpdatedAt]);
+  }, [cacheKey, noCache, provider.value, query.data, query.isFetching, query.isError, query.dataUpdatedAt]);
   return {...query, catalog: catalogQuery.data ?? []};
 };
 
@@ -135,6 +149,7 @@ export const getRandomHeroPosts = (
     return [];
   }
 
+  if (isProviderCacheDisabled(providerValue)) return Array.from(pool.values()).slice(0, HERO_COUNT);
   const cacheKey = providerValue || 'default';
   const cached = (heroSelectionCache.get(cacheKey) || [])
     .map(link => pool.get(link))
@@ -170,6 +185,7 @@ const heroStorageKey = (heroLink: string, providerValue: string) =>
   `heroMeta:${providerValue}:${heroLink}`;
 
 const readStoredHeroMetadata = (heroLink: string, providerValue: string) => {
+  if (isProviderCacheDisabled(providerValue)) return undefined;
   const cached = cacheStorage.getString(
     heroStorageKey(heroLink, providerValue),
   );
@@ -212,7 +228,7 @@ const fetchHeroMetadata = async (
   }
 
   throwIfProviderAborted(signal);
-  cacheStorage.setString(
+  if (!isProviderCacheDisabled(providerValue)) cacheStorage.setString(
     heroStorageKey(heroLink, providerValue),
     JSON.stringify(result),
   );
@@ -220,9 +236,10 @@ const fetchHeroMetadata = async (
 };
 
 // Hook for hero metadata with React Query, instant cache load & background revalidation
-export const useHeroMetadata = (heroLink: string, providerValue: string) =>
-  useQuery({
-    queryKey: heroMetadataKey(heroLink, providerValue),
+export const useHeroMetadata = (heroLink: string, providerValue: string) => {
+  const noCache = useProviderCacheDisabled(providerValue);
+  return useQuery({
+    queryKey: [...heroMetadataKey(heroLink, providerValue), ...cacheScope(noCache)],
     queryFn: ({signal}) => fetchHeroMetadata(heroLink, providerValue, signal),
     enabled: !!heroLink && !!providerValue,
     // Stored details still refresh once (initialDataUpdatedAt: 0), but a
@@ -234,7 +251,9 @@ export const useHeroMetadata = (heroLink: string, providerValue: string) =>
     initialData: () => readStoredHeroMetadata(heroLink, providerValue),
     initialDataUpdatedAt: 0,
     refetchOnMount: true,
+    ...(noCache && transientOptions),
   });
+};
 
 /**
  * Loads one hero's details in the background. Stored details make the hero
@@ -247,6 +266,7 @@ const prefetchHeroMetadata = async (
   providerValue: string,
   signal?: AbortSignal,
 ): Promise<boolean> => {
+  if (isProviderCacheDisabled(providerValue)) return true; // Fetch only when displayed.
   const queryKey = heroMetadataKey(heroLink, providerValue);
   if (signal?.aborted) return false;
   const onAbort = () => {

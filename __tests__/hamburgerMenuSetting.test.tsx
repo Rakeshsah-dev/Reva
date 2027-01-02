@@ -195,6 +195,10 @@ jest.mock('../src/components/ui/SearchField', () => {
 jest.mock('../src/components/search/SearchSuggestions', () => () => null);
 jest.mock('../src/components/library/LibraryCollectionDialog', () => () => null);
 jest.mock('../src/components/ui/SettingsChoiceDialog', () => () => null);
+jest.mock('../src/lib/zustand/feedStore', () => {
+  const state = {showHero: false, showSearch: false, setShowHero: jest.fn(), setShowSearch: jest.fn()};
+  return (select: (value: typeof state) => unknown) => select(state);
+});
 jest.mock('../src/screens/settings/components/AppearancePreference', () => () => null);
 jest.mock('../src/components/navigation/FloatingTabBarInsetContext', () => ({
   useFloatingTabBarInset: () => 0,
@@ -270,7 +274,7 @@ describe('Hamburger menu setting', () => {
     useNavigationPreferencesStore.getState().syncFromStorage();
   });
 
-  it('shows the drawer button on Hero by default and hides it when showHamburgerMenu or disableDrawer changes', () => {
+  it('shows the drawer button on Hero by default, keeps it when swipe is disabled, and hides it when showHamburgerMenu is false', () => {
     const onOpenDrawer = jest.fn();
     let tree!: renderer.ReactTestRenderer;
     act(() => {
@@ -296,12 +300,12 @@ describe('Hamburger menu setting', () => {
     expect(findPressableByLabel(tree, 'Search in Vega')).toHaveLength(1);
     expect(findTopBar(tree).props.style.justifyContent).toBe('flex-end');
 
-    // Turning it back on while disableDrawer is true on phone still keeps the button hidden
+    // Turning it back on while disableDrawer (swipe disabled) is true still shows the button
     act(() => {
       useNavigationPreferencesStore.getState().setShowHamburgerMenu(true);
       useNavigationPreferencesStore.getState().setDisableDrawer(true);
     });
-    expect(findPressableByLabel(tree, 'Switch provider')).toHaveLength(0);
+    expect(findPressableByLabel(tree, 'Switch provider')).toHaveLength(1);
 
     act(() => tree.unmount());
   });

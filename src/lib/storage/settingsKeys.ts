@@ -4,10 +4,14 @@ export enum SettingsKeys {
   IS_CUSTOM_THEME = 'isCustomTheme',
   THEME_MODE = 'themeMode',
   THEME_BACKGROUND = 'themeBackground',
+  AMBIENT_FLUID_MODE = 'ambientFluidMode',
+  AMBIENT_FLUID_INFO_ONLY = 'ambientFluidInfoOnly',
   SHOW_TAB_BAR_LABELS = 'showTabBarLabels',
   GLASS_TAB_BAR = 'glassTabBar',
   HIDE_GLASS_TAB_BAR_IN_SUBPAGES = 'hideGlassTabBarInSubpages',
   HIDE_DOWNLOADS_TAB = 'hideDownloadsTab',
+  NAVIGATION_TAB_ORDER = 'navigationTabOrder',
+  HIDDEN_NAVIGATION_TABS = 'hiddenNavigationTabs',
   SHOW_CONTINUE_WATCHING = 'showContinueWatching',
   SHOW_HERO_LIBRARY_BUTTON = 'showHeroLibraryButton',
   HIDE_ADULT_PROVIDERS = 'hideAdultProviders',
@@ -18,6 +22,8 @@ export enum SettingsKeys {
   ACCENT_SOURCE = 'accentSource',
   LAUNCHER_ICON = 'launcherIcon',
   DYNAMIC_INFO_ACCENT = 'dynamicInfoAccent',
+  DISCORD_PRESENCE = 'discordPresence',
+  DISCORD_PRESENCE_DETAILS = 'discordPresenceDetails',
   // Feedback settings
   HAPTIC_FEEDBACK = 'hapticFeedback',
   NOTIFICATIONS_ENABLED = 'notificationsEnabled',
@@ -50,6 +56,8 @@ export enum SettingsKeys {
   AMBIENT_RESPONSE = 'ambientResponseMs',
   ENABLE_2X_GESTURE = 'enable2xGesture',
   ENABLE_SWIPE_GESTURE = 'enableSwipeGesture',
+  ENABLE_HORIZONTAL_SWIPE_SEEK = 'enableHorizontalSwipeSeek',
+  HORIZONTAL_SWIPE_SEEK_SECONDS = 'horizontalSwipeSeekSeconds',
   ENABLE_VOLUME_BOOST = 'enableVolumeBoost',
   FORWARD_BUFFER_MB = 'forwardBufferMB',
   BACK_BUFFER_MB = 'backBufferMB',
@@ -116,7 +124,15 @@ export enum SettingsKeys {
   // Remote Playback
   ALWAYS_CAST_MODE = 'alwaysCastMode',
   ASK_LOCAL_FILE_FIRST = 'askLocalFileFirst',
+  TORRENT_ENABLED = 'torrentEnabled',
+  PLAY_STORE_P2P_ENABLED = 'playStoreP2pEnabled',
+  TORRENT_SEEDING_ENABLED = 'torrentSeedingEnabled',
   TORRENT_FULL_DOWNLOAD = 'torrentFullDownload',
+  TORRENT_ROUTE_VIA_WARP = 'torrentRouteViaWarp',
+  TORRENT_WARP_KILL_SWITCH = 'torrentWarpKillSwitch',
+
+  // Android Auto & CarPlay
+  CAR_AUDIO_CONTINUE_WHILE_DRIVING = 'carAudioContinueWhileDriving',
 
   // VegaSync
   SYNC_ENABLED = 'syncEnabled',

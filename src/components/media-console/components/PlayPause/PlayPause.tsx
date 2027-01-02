@@ -2,6 +2,7 @@
 import React, {createRef} from 'react';
 import {Platform, TouchableHighlight} from 'react-native';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+import {controlForegroundColor} from '../../../../lib/player/controlStyle';
 import {Control} from '../Control';
 import {NullControl} from '../NullControl';
 import type {VideoAnimations} from '../../types';
@@ -22,6 +23,7 @@ interface PlayPauseProps {
   primaryColor: string;
   controlScale?: number;
   copperCinema?: boolean;
+  controlOpacity?: number;
 }
 
 // The rewind/forward buttons live in their own layer (see SeekControls) so the
@@ -37,6 +39,7 @@ export const PlayPause = ({
   primaryColor,
   controlScale = 1,
   copperCinema = false,
+  controlOpacity = 1,
 }: PlayPauseProps) => {
   const animatedStyles = {
     zIndex: 99999,
@@ -57,7 +60,7 @@ export const PlayPause = ({
         accessibilityRole="button"
         accessibilityLabel={paused ? 'Play video' : 'Pause video'}
         style={copperCinema ? [styles.playContainer, {
-          width: 62 * controlScale, height: 62 * controlScale,
+          width: 62 * controlScale, height: 62 * controlScale, opacity: controlOpacity,
           justifyContent: 'center', borderRadius: 31 * controlScale, backgroundColor: primaryColor || COPPER_PLAYER.copper,
         }] : styles.playContainer}
         controlRef={playPauseRef}
@@ -68,7 +71,7 @@ export const PlayPause = ({
           <MaterialIcons
             name={paused ? 'play-arrow' : 'pause'}
             size={(copperCinema ? 36 : 70) * controlScale}
-            color={copperCinema ? COPPER_PLAYER.ink : "rgba(255,255,255,0.94)"}
+            color={copperCinema ? COPPER_PLAYER.ink : controlForegroundColor(controlOpacity)}
             style={Platform.isTV && paused ? {marginLeft: 4} : undefined}
           />
         )}

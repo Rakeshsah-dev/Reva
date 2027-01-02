@@ -1,9 +1,10 @@
 import {COPPER_PLAYER} from '../theme/copperPlayer';
 import GlassReflection from './ui/GlassReflection';
-import {topControlPillStyle} from '../lib/player/topControlPillStyle';
+import {getControlPillOutline, topControlPillStyle} from '../lib/player/topControlPillStyle';
 import React, {useCallback} from 'react';
 import {
   ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -14,10 +15,12 @@ import {
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import {isTV} from '../lib/tv/constants';
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import {readableOnColor} from '../theme/seeds';
 import TVFocusPressable from './tv/TVFocusPressable';
 import {PlayerControlId} from '../lib/player/controlLayout';
 import {
+  controlForegroundColor,
   defaultPlayerControlStyle,
   PlayerControlStyle,
 } from '../lib/player/controlStyle';
@@ -103,6 +106,7 @@ type Props = {
   controls: PlayerControl[];
   top?: boolean;
   compact?: boolean;
+  interactive?: boolean;
   appearance?: PlayerControlStyle;
   copperCinema?: boolean;
   onEdit: () => void;
@@ -112,12 +116,13 @@ type Props = {
   onEntryHandle?: (handle: number | null) => void;
 };
 
-export default function PlayerControlBar({
+const PlayerControlBar = React.memo(function PlayerControlBar({
   ids,
   controls,
   top,
   compact,
   copperCinema = false,
+  interactive = true,
   appearance = defaultPlayerControlStyle(),
   onEdit,
   getTVFocusProps,
@@ -131,11 +136,56 @@ export default function PlayerControlBar({
     },
     [onEntryHandle],
   );
+  const controlColor = copperCinema ? COPPER_PLAYER.ivory : controlForegroundColor(appearance.controlOpacity);
   const visible = ids
     .map(id => controls.find(control => control.id === id))
     .filter((control): control is PlayerControl => Boolean(control?.visible));
   const children = visible.map((control, index) => {
     const focusProps = getTVFocusProps(control.id);
+    const slotStyle = [
+      top ? styles.topButton : styles.bottomButton,
+      focusProps.style,
+      top && {...topControlPillStyle(appearance.scale), width: 24 * appearance.scale + 8},
+      copperCinema && {borderRadius: 5 * appearance.scale, opacity: appearance.controlOpacity},
+      !top && {
+        minHeight: Math.max(44, 44 * appearance.scale),
+        flexShrink: 0,
+      },
+    ];
+    const slotContent = (
+      <>
+        <PlayerControlIcon
+          control={control}
+          size={24 * appearance.scale}
+          color={controlColor}
+        />
+        {!top && appearance.labels !== 'hidden' && (
+          <Text
+            numberOfLines={1}
+            style={{
+              color: controlColor,
+              fontSize: 12 * appearance.scale,
+              fontWeight: '500',
+              flexShrink: 0,
+            }}>
+            {appearance.labels === 'short'
+              ? control.shortLabel || control.label
+              : control.label}
+          </Text>
+        )}
+      </>
+    );
+    if (!interactive) {
+      return (
+        <View
+          key={control.id}
+          focusable={false}
+          accessible={false}
+          style={slotStyle}>
+          {slotContent}
+        </View>
+      );
+    }
     return (
       <Button
         key={control.id}
@@ -149,54 +199,35 @@ export default function PlayerControlBar({
         onPress={control.onPress}
         onLongPress={onEdit}
         delayLongPress={500}
-        style={[
-          focusProps.style,
-          top && {...topControlPillStyle(appearance.scale), width: 24 * appearance.scale + 8},
-          copperCinema && {borderRadius: 5 * appearance.scale},
-          !top && {
-            minHeight: Math.max(44, 44 * appearance.scale),
-            flexShrink: 0,
-          },
-        ]}
-        className={
-          top
-            ? 'p-2 items-center justify-center rounded-full'
-            : 'flex-row items-center justify-center gap-1.5 px-1.5 py-1'
-        }>
-        <PlayerControlIcon control={control} size={24 * appearance.scale}
-          color={copperCinema ? COPPER_PLAYER.ivory : undefined} />
-        {!top && appearance.labels !== 'hidden' && (
-          <Text
-            numberOfLines={1}
-            style={{
-              color: copperCinema ? COPPER_PLAYER.ivory : PLAYER_CONTROL_COLOR,
-              fontSize: 12 * appearance.scale,
-              fontWeight: '500',
-              flexShrink: 0,
-            }}>
-            {appearance.labels === 'short'
-              ? control.shortLabel || control.label
-              : control.label}
-          </Text>
-        )}
+        style={slotStyle}>
+        {slotContent}
       </Button>
     );
   });
   const backgroundStyle = {
+    ...getControlPillOutline(appearance.outlineOpacity ?? 0),
     backgroundColor: copperCinema
       ? `rgba(23,23,24,${appearance.backgroundOpacity})`
       : `rgba(0,0,0,${appearance.backgroundOpacity})`,
     overflow: 'hidden' as const,
     borderRadius: (copperCinema ? 6 : 28) * appearance.scale,
-    borderWidth:
-      !isTV && appearance.backgroundOpacity > 0
-        ? 1
-        : 0,
-    borderColor: copperCinema ? COPPER_PLAYER.edge : 'rgba(255,255,255,0.18)',
+    ...(copperCinema && (appearance.outlineOpacity ?? 0) > 0
+      ? {borderColor: `rgba(106,83,73,${appearance.outlineOpacity})`}
+      : {}),
   };
+  const nonInteractiveProps = !interactive
+    ? ({
+        pointerEvents: 'none',
+        importantForAccessibility: 'no-hide-descendants',
+        accessibilityElementsHidden: true,
+      } as const)
+    : undefined;
   if (top)
     return (
-      <View testID="player-top-control-row" collapsable={false}
+      <View
+        testID="player-top-control-row"
+        collapsable={false}
+        {...nonInteractiveProps}
         style={[{flexDirection: 'row', alignItems: 'center', gap: 20 * appearance.scale, paddingHorizontal: BOTTOM_EDGE_PADDING}, backgroundStyle,
           {height: 40 * appearance.scale, borderRadius: (copperCinema ? 6 : 20) * appearance.scale}, isTV && {overflow: 'visible'}]}>
         {!copperCinema && !isTV && appearance.backgroundOpacity > 0 && <GlassReflection light={false} corners={{borderRadius: 20 * appearance.scale}} />}
@@ -206,14 +237,18 @@ export default function PlayerControlBar({
   return (
     <View
       testID="player-control-row-background"
-      style={[backgroundStyle, compact ? {maxWidth: '100%'} : {width: '100%'}]}>
+      {...nonInteractiveProps}
+      style={[backgroundStyle, compact ? styles.compactRow : styles.fullWidth]}>
       {!copperCinema && !isTV && appearance.backgroundOpacity > 0 && <GlassReflection light={false} corners={{borderRadius: 28 * appearance.scale}} />}
       <ScrollView
         horizontal
+        focusable={interactive ? undefined : false}
+        scrollEnabled={interactive}
         showsHorizontalScrollIndicator={false}
         showsVerticalScrollIndicator={false}
         bounces={false}
-        style={compact ? {flexGrow: 0} : {width: '100%'}}
+        scrollAnimationEnabled={tvScrollAnimationEnabled}
+        style={compact ? styles.compactScroll : styles.fullWidth}
         contentContainerStyle={{
           alignItems: 'center',
           justifyContent:
@@ -230,14 +265,11 @@ export default function PlayerControlBar({
         <View
           testID="player-control-row"
           style={[
+            styles.controlRow,
             {
-              flexDirection: 'row',
-              alignItems: 'center',
-              flexShrink: 0,
               flexGrow: !compact && appearance.alignment === 'distributed' ? 1 : 0,
               justifyContent: visible.length === 1 ? 'center' : 'space-between',
               columnGap: 20 * appearance.scale,
-              paddingHorizontal: BOTTOM_EDGE_PADDING,
             },
           ]}>
           {children}
@@ -245,7 +277,9 @@ export default function PlayerControlBar({
       </ScrollView>
     </View>
   );
-}
+});
+
+export default PlayerControlBar;
 
 
 type BottomBarProps = Omit<Props, 'ids' | 'top' | 'compact'> & {
@@ -263,7 +297,7 @@ const SPLIT_ALIGNMENT: Record<
   right: 'flex-end',
 };
 
-export function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) {
+export const PlayerBottomControlBar = React.memo(function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) {
   const hasVisibleControls = (ids: PlayerControlId[]) =>
     props.controls.some(control => control.visible && ids.includes(control.id));
   const leftVisible = hasVisibleControls(left);
@@ -284,19 +318,59 @@ export function PlayerBottomControlBar({left, right, ...props}: BottomBarProps) 
   return (
     <View
       testID="player-split-bottom-controls"
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: SPLIT_ALIGNMENT[alignment],
-        gap: 12,
-        width: '100%',
-      }}>
-      <View style={{flexShrink: 1, minWidth: 0}}>
+      pointerEvents={props.interactive === false ? 'none' : undefined}
+      importantForAccessibility={
+        props.interactive === false ? 'no-hide-descendants' : undefined
+      }
+      accessibilityElementsHidden={props.interactive === false ? true : undefined}
+      style={[styles.splitRow, {justifyContent: SPLIT_ALIGNMENT[alignment]}]}>
+      <View style={styles.splitSide}>
         <PlayerControlBar {...props} ids={left} compact />
       </View>
-      <View style={{flexShrink: 1, minWidth: 0}}>
+      <View style={styles.splitSide}>
         <PlayerControlBar {...props} ids={right} appearance={rightAppearance} compact onEntryHandle={undefined} />
       </View>
     </View>
   );
-}
+});
+
+const styles = StyleSheet.create({
+  topButton: {
+    padding: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9999,
+  },
+  bottomButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  compactRow: {
+    maxWidth: '100%',
+  },
+  compactScroll: {
+    flexGrow: 0,
+  },
+  fullWidth: {
+    width: '100%',
+  },
+  controlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+    paddingHorizontal: BOTTOM_EDGE_PADDING,
+  },
+  splitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  splitSide: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+});

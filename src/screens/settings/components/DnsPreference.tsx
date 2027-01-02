@@ -1,9 +1,9 @@
+import {Toast} from '../../../platform/feedback';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import React, { useEffect, useState } from 'react';
 import {
   Pressable,
   Switch,
-  ToastAndroid,
   TouchableOpacity,
   View,
   TextInput,
@@ -38,11 +38,22 @@ import useTVNavigationStore from '../../../lib/zustand/tvNavigationStore';
 import {isTV} from '../../../lib/tv';
 import {scheduleWhenIdle} from '../../../lib/performance/idleWork';
 
+/** Hairline divider separating Network setting rows and subsections. */
+const NetworkSectionDivider = ({color}: {color: string}) => (
+  <View
+    style={{
+      borderBottomColor: color,
+      borderBottomWidth: 1,
+      marginVertical: 16,
+    }}
+  />
+);
+
 const DnsPreference = () => {
   const colors = useM3Colors();
   const focusBorderColor = useTVFocusBorderColor();
 
-  const [warpEnabled, setWarpEnabledState] = useState<boolean>(
+  const [warpEnabled, setWarpEnabledState] = useState<boolean>(() =>
     settingsStorage.isWarpEnabled(),
   );
   const [isWarpBusy, setIsWarpBusy] = useState<boolean>(false);
@@ -56,19 +67,19 @@ const DnsPreference = () => {
   const externalPlayerProxyRef = React.useRef<View>(null);
   const [externalPlayerProxyHandle, setExternalPlayerProxyHandle] = useState<number | null>(null);
 
-  const [byeDpiEnabled, setByeDpiEnabledState] = useState<boolean>(
+  const [byeDpiEnabled, setByeDpiEnabledState] = useState<boolean>(() =>
     settingsStorage.isByeDpiEnabled(),
   );
   const [isByeDpiBusy, setIsByeDpiBusy] = useState<boolean>(false);
   const [byeDpiPort, setByeDpiPort] = useState<number | null>(null);
   const [byeDpiArgs, setByeDpiArgs] = useState(
-    settingsStorage.getByeDpiCmdArgs() || DEFAULT_BYEDPI_ARGS,
+    () => settingsStorage.getByeDpiCmdArgs() || DEFAULT_BYEDPI_ARGS,
   );
-  const [webViewProxyEnabled, setWebViewProxyEnabledState] = useState<boolean>(
+  const [webViewProxyEnabled, setWebViewProxyEnabledState] = useState<boolean>(() =>
     settingsStorage.isWebViewProxyEnabled(),
   );
   const [externalPlayerProxyEnabled, setExternalPlayerProxyEnabledState] =
-    useState<boolean>(settingsStorage.isExternalPlayerProxyEnabled());
+    useState<boolean>(() => settingsStorage.isExternalPlayerProxyEnabled());
   const [showArgsEditor, setShowArgsEditor] = useState<boolean>(false);
   const argsInputRef = React.useRef<TextInput>(null);
   const [isArgsInputFocused, setIsArgsInputFocused] = useState<boolean>(false);
@@ -124,11 +135,14 @@ const DnsPreference = () => {
     );
   }, []);
 
-  const initialProvider = settingsStorage.isDohEnabled()
-    ? (settingsStorage.getDohProvider() as DohProviderValue)
-    : 'off';
-  const [provider, setProvider] = useState<DohProviderValue>(initialProvider);
-  const [customUrl, setCustomUrl] = useState(settingsStorage.getDohCustomUrl());
+  const [provider, setProvider] = useState<DohProviderValue>(() =>
+    settingsStorage.isDohEnabled()
+      ? (settingsStorage.getDohProvider() as DohProviderValue)
+      : 'off',
+  );
+  const [customUrl, setCustomUrl] = useState(() =>
+    settingsStorage.getDohCustomUrl(),
+  );
 
   const onToggleWarp = async (value: boolean) => {
     if (isWarpBusy || isByeDpiBusy) return;
@@ -147,29 +161,34 @@ const DnsPreference = () => {
 
     try {
       if (value) {
-        ToastAndroid.show(
+        Toast.show(
           'Connecting to Cloudflare WARP...',
-          ToastAndroid.SHORT,
+          Toast.SHORT,
         );
       }
       const res = await toggleWarp(value);
       if (value && res.running) {
         setWarpPort(res.port || null);
-        ToastAndroid.show(
+        Toast.show(
           `WARP connected (Port ${res.port})`,
-          ToastAndroid.SHORT,
+          Toast.SHORT,
         );
       } else if (!value) {
         setWarpPort(null);
-        ToastAndroid.show('WARP disconnected', ToastAndroid.SHORT);
+        Toast.show(
+          settingsStorage.isTorrentWarpKillSwitchEnabled()
+            ? 'WARP disconnected — P2P kill switch active'
+            : 'WARP disconnected',
+          Toast.SHORT,
+        );
       }
     } catch (e: any) {
       setWarpEnabledState(false);
       setWarpPort(null);
       settingsStorage.setWarpEnabled(false);
-      ToastAndroid.show(
+      Toast.show(
         `WARP error: ${e?.message || 'Failed to connect'}`,
-        ToastAndroid.LONG,
+        Toast.LONG,
       );
     } finally {
       setIsWarpBusy(false);
@@ -193,26 +212,26 @@ const DnsPreference = () => {
 
     try {
       if (value) {
-        ToastAndroid.show('Starting ByeDPI...', ToastAndroid.SHORT);
+        Toast.show('Starting ByeDPI...', Toast.SHORT);
       }
       const res = await toggleByeDpi(value, byeDpiArgs);
       if (value && res.running) {
         setByeDpiPort(res.port || null);
-        ToastAndroid.show(
+        Toast.show(
           `ByeDPI connected (Port ${res.port})`,
-          ToastAndroid.SHORT,
+          Toast.SHORT,
         );
       } else if (!value) {
         setByeDpiPort(null);
-        ToastAndroid.show('ByeDPI stopped', ToastAndroid.SHORT);
+        Toast.show('ByeDPI stopped', Toast.SHORT);
       }
     } catch (e: any) {
       setByeDpiEnabledState(false);
       setByeDpiPort(null);
       settingsStorage.setByeDpiEnabled(false);
-      ToastAndroid.show(
+      Toast.show(
         `ByeDPI error: ${e?.message || 'Failed to start'}`,
-        ToastAndroid.LONG,
+        Toast.LONG,
       );
     } finally {
       setIsByeDpiBusy(false);
@@ -229,19 +248,19 @@ const DnsPreference = () => {
         const res = await restartByeDpi(trimmed);
         setByeDpiPort(res.running ? res.port || null : null);
         if (res.running) {
-          ToastAndroid.show(
+          Toast.show(
             'ByeDPI restarted with new parameters',
-            ToastAndroid.SHORT,
+            Toast.SHORT,
           );
         }
       } catch (e: any) {
         setByeDpiPort(null);
-        ToastAndroid.show(`ByeDPI error: ${e?.message}`, ToastAndroid.LONG);
+        Toast.show(`ByeDPI error: ${e?.message}`, Toast.LONG);
       } finally {
         setIsByeDpiBusy(false);
       }
     } else {
-      ToastAndroid.show('ByeDPI parameters saved', ToastAndroid.SHORT);
+      Toast.show('ByeDPI parameters saved', Toast.SHORT);
     }
   };
 
@@ -285,7 +304,7 @@ const DnsPreference = () => {
   const saveCustomUrl = async (value: string) => {
     settingsStorage.setDohCustomUrl(value);
     await syncDohSettings();
-    ToastAndroid.show('Custom DNS applied', ToastAndroid.SHORT);
+    Toast.show('Custom DNS applied', Toast.SHORT);
   };
 
   return (
@@ -319,7 +338,6 @@ const DnsPreference = () => {
         focusScale={1.02}
         borderRadius={16}
         style={{
-          marginBottom: 16,
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -356,7 +374,7 @@ const DnsPreference = () => {
             <AppText
               role="bodySmall"
               className="mt-0.5 text-m3-on-surface-variant">
-              Bypass ISP restrictions with Cloudflare WARP VPN
+              Route traffic through Cloudflare WARP to bypass ISP blocks (not a no-logs VPN)
             </AppText>
           </View>
         </View>
@@ -373,13 +391,7 @@ const DnsPreference = () => {
       </TVFocusable>
 
       {/* Divider */}
-      <View
-        style={{
-          borderBottomColor: colors.outlineVariant,
-          borderBottomWidth: 1,
-          marginBottom: 16,
-        }}
-      />
+      <NetworkSectionDivider color={colors.outlineVariant} />
 
       {/* ByeDPI Section */}
       <View className="mb-4">
@@ -596,13 +608,7 @@ const DnsPreference = () => {
       </View>
 
       {/* Divider */}
-      <View
-        style={{
-          borderBottomColor: colors.outlineVariant,
-          borderBottomWidth: 1,
-          marginBottom: 16,
-        }}
-      />
+      <NetworkSectionDivider color={colors.outlineVariant} />
 
       {/* DNS over HTTPS Section */}
       <View style={{ opacity: warpEnabled ? 0.45 : 1 }}>
@@ -634,6 +640,7 @@ const DnsPreference = () => {
 
         <View style={{ width: '100%', minHeight: 56 }}>
           <DropdownField
+            placeholder="DNS over HTTPS"
             disabled={warpEnabled}
             options={DOH_PROVIDERS}
             value={DOH_PROVIDERS.find(option => option.value === provider)}
@@ -715,13 +722,7 @@ const DnsPreference = () => {
       </View>
 
       {/* Divider */}
-      <View
-        style={{
-          borderBottomColor: colors.outlineVariant,
-          borderBottomWidth: 1,
-          marginVertical: 16,
-        }}
-      />
+      <NetworkSectionDivider color={colors.outlineVariant} />
 
       {/* WebView & External Player Proxy Toggles */}
       {[
@@ -750,13 +751,7 @@ const DnsPreference = () => {
       ].map((item, index) => (
         <React.Fragment key={item.key}>
           {index > 0 ? (
-            <View
-              style={{
-                borderBottomColor: colors.outlineVariant,
-                borderBottomWidth: 1,
-                marginVertical: 16,
-              }}
-            />
+            <NetworkSectionDivider color={colors.outlineVariant} />
           ) : null}
           <TVFocusable
             ref={isTV ? item.ref : undefined}

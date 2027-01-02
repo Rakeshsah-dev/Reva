@@ -1,4 +1,5 @@
 import {Pressable, ScrollView, View, StyleSheet} from 'react-native';
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Slider from '../components/Slider';
 import useTitlePreviewStore from '../lib/zustand/titlePreviewStore';
@@ -7,7 +8,7 @@ import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {SearchStackParamList} from '../App';
 import {providerManager} from '../lib/services/ProviderManager';
-import {useVisibleInstalledProviders} from '../lib/hooks/useVisibleProviders';
+import {useSearchableStreamingProviders} from '../lib/hooks/useVisibleProviders';
 import useContentStore from '../lib/zustand/contentStore';
 import AppText from '../components/ui/Text';
 import CinemaHeading from './components/CinemaHeading';
@@ -19,7 +20,6 @@ import {TVFocusGuide, TVFocusable} from '../components/tv';
 import {isTV} from '../lib/tv';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {runProviderSearches} from '../lib/search/runProviderSearches';
-import {supportsSearch} from '../lib/providers/compatibility';
 import {searchWithRecentResults} from '../lib/search/searchResultCache';
 import type {ProviderExtension} from '../lib/storage/extensionStorage';
 import {useFloatingTabBarInset} from '../components/navigation/FloatingTabBarInsetContext';
@@ -35,8 +35,6 @@ interface SearchPageData {
   name: string;
 }
 
-const NO_POSTS: any[] = [];
-
 // The selected provider is searched first, the rest in installed order.
 const activeFirst = (providers: ProviderExtension[]) => {
   const active = useContentStore.getState().provider?.value;
@@ -46,12 +44,42 @@ const activeFirst = (providers: ProviderExtension[]) => {
   ];
 };
 
+interface SearchProviderRowProps {
+  title: string;
+  posts: any[];
+  filter: string;
+  providerValue: string;
+  isLoading: boolean;
+  error?: string;
+}
+
+const SearchProviderRow = React.memo(function SearchProviderRow({
+  title,
+  posts,
+  filter,
+  providerValue,
+  isLoading,
+  error,
+}: SearchProviderRowProps) {
+  return (
+    <Slider
+      isLoading={isLoading}
+      title={title}
+      posts={posts}
+      filter={filter}
+      providerValue={providerValue}
+      isSearch={true}
+      error={error}
+      enableHoldPreview
+    />
+  );
+});
+
 const SearchResults = ({route, navigation}: Props): React.ReactElement => {
   const holdPreviewActive = useTitlePreviewStore(state => state.activePreview?.dismissOnRelease === true);
   const colors = useM3Colors();
   const floatingTabBarInset = useFloatingTabBarInset();
-  const visibleProviders = useVisibleInstalledProviders();
-  const storeProviders = useMemo(() => visibleProviders.filter(supportsSearch), [visibleProviders]);
+  const storeProviders = useSearchableStreamingProviders();
   // Reordering providers in the drawer makes a new array with the same
   // providers. Only a real install or removal should restart the searches.
   const providersKey = JSON.stringify(storeProviders.map(p => JSON.stringify([p.source?.author, p.source?.url, p.value, p.version])).sort());
@@ -198,50 +226,67 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
     };
   }, [route.params.filter, installedProviders]);
 
-  const loadingByValue = useMemo(() => new Map(loading.map(item => [item.value, item])), [loading]);
-  const postsByValue = useMemo(() => new Map(searchData.map(item => [item.providerValue, item.Posts])), [searchData]);
-  const emptyByValue = useMemo(() => new Map(emptyResults.map(item => [item.providerValue, item.Posts])), [emptyResults]);
-
-  const renderSlider = useCallback(
-    (
-      item: Pick<SearchPageData, 'name' | 'value'>,
-      index: number,
-      isEmptyResult: boolean = false,
-    ) => {
-      const loadingState = loadingByValue.get(item.value);
-      const posts = (isEmptyResult ? emptyByValue : postsByValue).get(item.value) ?? NO_POSTS;
-
-      return (
-        <Slider
-          isLoading={loadingState?.isLoading || false}
-          key={`${item.value}-${isEmptyResult ? 'empty' : 'data'}`}
-          title={item.name}
-          posts={posts}
-          filter={route.params.filter}
-          providerValue={item.value}
-          isSearch={true}
-          error={loadingState?.error}
-          enableHoldPreview
-        />
-      );
-    },
-    [loadingByValue, postsByValue, emptyByValue, route.params.filter],
-  );
+  const loadingByProvider = useMemo(() => {
+    const map: Record<string, {isLoading: boolean; error?: string}> = {};
+    for (const item of loading) map[item.value] = item;
+    return map;
+  }, [loading]);
 
   const searchSliders = useMemo(
-    () => searchData.map((item, index) => renderSlider(item, index, false)),
-    [searchData, renderSlider],
+    () =>
+      searchData.map(item => {
+        const state = loadingByProvider[item.providerValue];
+        return (
+          <SearchProviderRow
+            key={`${item.providerValue}-data`}
+            title={item.name}
+            posts={item.Posts}
+            filter={route.params.filter}
+            providerValue={item.providerValue}
+            isLoading={state?.isLoading || false}
+            error={state?.error}
+          />
+        );
+      }),
+    [searchData, loadingByProvider, route.params.filter],
   );
 
   const emptySliders = useMemo(
-    () => emptyResults.map((item, index) => renderSlider(item, index, true)),
-    [emptyResults, renderSlider],
+    () =>
+      emptyResults.map(item => {
+        const state = loadingByProvider[item.providerValue];
+        return (
+          <SearchProviderRow
+            key={`${item.providerValue}-empty`}
+            title={item.name}
+            posts={item.Posts}
+            filter={route.params.filter}
+            providerValue={item.providerValue}
+            isLoading={state?.isLoading || false}
+            error={state?.error}
+          />
+        );
+      }),
+    [emptyResults, loadingByProvider, route.params.filter],
   );
+
+  const emptyPosts: any[] = useMemo(() => [], []);
 
   // Failed rows have no posts, so Slider shows their error instead.
   const failedSliders = useMemo(
-    () => failed.map((item, index) => renderSlider(item, index, true)),
-    [failed, renderSlider],
+    () =>
+      failed.map(item => (
+        <SearchProviderRow
+          key={`${item.value}-failed`}
+          title={item.name}
+          posts={emptyPosts}
+          filter={route.params.filter}
+          providerValue={item.value}
+          isLoading={item.isLoading}
+          error={item.error}
+        />
+      )),
+    [failed, emptyPosts, route.params.filter],
   );
 
   const EmptyResultsButton = isTV ? TVFocusable : Pressable;
@@ -249,7 +294,7 @@ const SearchResults = ({route, navigation}: Props): React.ReactElement => {
 
   return (
     <ScreenSafeArea className="h-full w-full bg-m3-background">
-      <ScrollView scrollEnabled={!holdPreviewActive} showsVerticalScrollIndicator={false}>
+      <ScrollView scrollEnabled={!holdPreviewActive} scrollAnimationEnabled={tvScrollAnimationEnabled} showsVerticalScrollIndicator={false}>
         <View className="mt-6 px-4 flex flex-row items-center gap-x-3">
           {isTV ? (
             <TVFocusable

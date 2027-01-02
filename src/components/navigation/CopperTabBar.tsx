@@ -8,6 +8,7 @@ import {isLightHex, mixHex} from '../../theme/seeds';
 
 const icons = {
   home: 'home-outline',
+  feed: 'compass-outline',
   search: 'magnify',
   watchlist: 'bookshelf',
   download: 'download-outline',

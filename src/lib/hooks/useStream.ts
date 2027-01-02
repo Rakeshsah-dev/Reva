@@ -1,4 +1,6 @@
 import {isExcludedQuality} from '../streamQuality';
+import {mergeStreamUpdates} from '../player/streamUpdates';
+import {useProviderCacheDisabled, cacheScope, transientOptions} from '../providers/cachePolicy';
 import {useSavedSubtitles} from './useSavedSubtitles';
 import {savedSubtitleTrack, subtitleVideoKey} from '../subtitles/savedSubtitles';
 import {deduplicateVideoTracks} from '../player/playbackQuality';
@@ -12,7 +14,8 @@ import { providerManager } from '../services/ProviderManager';
 import { settingsStorage } from '../storage';
 import { ifExists } from '../file/ifExists';
 import { Stream } from '../providers/types';
-import { getEpisodeIdentity } from '../utils/episodeIdentity';
+import {sameEpisodeLink, conflictsWithEpisode} from '../utils/providerLinks';
+import type {EpisodeIdentityLike} from '../utils/episodeIdentity';
 import useDownloadsStore, {
   isSubtitleDownloadItem,
 } from '../zustand/downloadsStore';
@@ -38,6 +41,58 @@ export const isLocalPath = (path?: string): boolean => {
   );
 };
 
+type StreamEpisode = EpisodeIdentityLike & {title?: string; filePath?: string};
+
+const getStreamEpisodeKey = (episode?: StreamEpisode): string => {
+  if (!episode) return '';
+  const fields = [episode.link, episode.sourceLink, episode.filePath, episode.id, episode.title];
+  // A provider may reuse IDs across episodes even when the playback links differ.
+  return fields.some(Boolean) ? JSON.stringify(fields) : '';
+};
+
+type InitialPlaybackRoute = {
+  episodeList?: StreamEpisode[];
+  linkIndex?: number;
+  directUrl?: string;
+  initialStream?: Stream;
+};
+
+const getUnambiguousEpisodeId = (
+  episode?: StreamEpisode,
+  params?: InitialPlaybackRoute,
+): string | undefined => {
+  const id = episode?.id;
+  if (!id) return undefined;
+  const matches = params?.episodeList?.filter(item => item?.id === id).length ?? 0;
+  return matches > 1 ? undefined : id;
+};
+
+const isInitialPlaybackEpisode = (
+  episode?: StreamEpisode,
+  params?: InitialPlaybackRoute,
+): boolean => {
+  const list = params?.episodeList;
+  const index = params?.linkIndex;
+  if (!list || index === undefined || !episode || !list[index]) return false;
+  const exactIndex = list.indexOf(episode);
+  if (exactIndex >= 0) return exactIndex === index;
+  const key = getStreamEpisodeKey(episode);
+  return Boolean(key) && getStreamEpisodeKey(list[index]) === key;
+};
+
+const getInitialDownloadPath = (
+  episode: StreamEpisode,
+  params?: InitialPlaybackRoute,
+): string | undefined => {
+  const path = params?.directUrl;
+  if (!path || !isLocalPath(path)) return undefined;
+  return (params?.episodeList?.length ?? 0) <= 1 ||
+    episode.link === path ||
+    isInitialPlaybackEpisode(episode, params)
+    ? path
+    : undefined;
+};
+
 export const findDownloadedFileForMedia = async (
   activeEpisode: any,
   routeParams: any,
@@ -58,36 +113,9 @@ export const findDownloadedFileForMedia = async (
     }
   }
 
-  // 3. directUrl passed in routeParams when activeEpisode matches initial selection or there is only one episode
-  if (routeParams?.directUrl && isLocalPath(routeParams.directUrl)) {
-    const isSingleEpisode =
-      !routeParams.episodeList || routeParams.episodeList.length <= 1;
-    const initialEpisode =
-      typeof routeParams.linkIndex === 'number' &&
-      routeParams.episodeList?.[routeParams.linkIndex];
-    const isInitialEpisode =
-      initialEpisode &&
-      ((initialEpisode.id &&
-        activeEpisode.id &&
-        initialEpisode.id === activeEpisode.id) ||
-        (initialEpisode.link &&
-          activeEpisode.link &&
-          initialEpisode.link === activeEpisode.link) ||
-        (initialEpisode.sourceLink &&
-          activeEpisode.sourceLink &&
-          initialEpisode.sourceLink === activeEpisode.sourceLink) ||
-        initialEpisode.title === activeEpisode.title);
-
-    if (
-      isSingleEpisode ||
-      isInitialEpisode ||
-      activeEpisode.link === routeParams.directUrl
-    ) {
-      if (await downloadOutputExists(routeParams.directUrl)) {
-        return routeParams.directUrl;
-      }
-    }
-  }
+  // 3. A direct download path only belongs to the episode opened by the route.
+  const directPath = getInitialDownloadPath(activeEpisode, routeParams);
+  if (directPath && await downloadOutputExists(directPath)) return directPath;
 
   // 4. Match against completed records in downloadsStore
   const allDownloads = Object.values(useDownloadsStore.getState().downloads);
@@ -99,7 +127,7 @@ export const findDownloadedFileForMedia = async (
       !isSubtitleDownloadItem(item),
   );
 
-  const episodeId = activeEpisode.id;
+  const episodeId = getUnambiguousEpisodeId(activeEpisode, routeParams);
   const episodeSourceLink = activeEpisode.sourceLink || activeEpisode.link;
   const episodeTitle = activeEpisode.title || activeEpisode.episodeName;
   const primaryTitle = routeParams?.primaryTitle || routeParams?.title;
@@ -108,6 +136,7 @@ export const findDownloadedFileForMedia = async (
   const infoUrl = routeParams?.infoUrl || routeParams?.link;
 
   for (const d of completedDownloads) {
+    if (conflictsWithEpisode(d, episodeSourceLink, routeParams?.providerValue)) continue;
     // A) ID match
     if (episodeId && (d.id === episodeId || d.id.includes(episodeId))) {
       if (await downloadOutputExists(d.filePath)) {
@@ -118,7 +147,7 @@ export const findDownloadedFileForMedia = async (
     // B) Source link match
     if (
       episodeSourceLink &&
-      (d.sourceLink === episodeSourceLink ||
+      (sameEpisodeLink(d.sourceLink, episodeSourceLink, routeParams?.providerValue) ||
         d.url === episodeSourceLink ||
         d.filePath === episodeSourceLink)
     ) {
@@ -182,6 +211,14 @@ export const getDownloadedSubtitlesForMedia = (
 ) => {
   const allDownloads = Object.values(useDownloadsStore.getState().downloads);
 
+  const episodeSourceLink = activeEpisode?.sourceLink || activeEpisode?.link;
+  const activeLocalPath = isLocalPath(activeEpisode?.link)
+    ? activeEpisode.link
+    : isLocalPath(activeEpisode?.filePath)
+      ? activeEpisode.filePath
+      : activeEpisode && getInitialDownloadPath(activeEpisode, routeParams);
+  const episodeId = getUnambiguousEpisodeId(activeEpisode, routeParams);
+
   const downloadedSubs = allDownloads.filter(item => {
     if (item.status !== 'completed' || !item.filePath) {
       return false;
@@ -196,38 +233,8 @@ export const getDownloadedSubtitlesForMedia = (
       return false;
     }
 
-    const episodeSourceLink = activeEpisode?.sourceLink || activeEpisode?.link;
-    const isSingleEpisode =
-      !routeParams?.episodeList || routeParams.episodeList.length <= 1;
-    const initialEpisode =
-      typeof routeParams?.linkIndex === 'number'
-        ? routeParams.episodeList?.[routeParams.linkIndex]
-        : undefined;
-    const isInitialEpisode =
-      Boolean(initialEpisode) &&
-      ((initialEpisode.id &&
-        activeEpisode?.id &&
-        initialEpisode.id === activeEpisode.id) ||
-        (initialEpisode.link &&
-          activeEpisode?.link &&
-          initialEpisode.link === activeEpisode.link) ||
-        (initialEpisode.sourceLink &&
-          activeEpisode?.sourceLink &&
-          initialEpisode.sourceLink === activeEpisode.sourceLink) ||
-        initialEpisode.title === activeEpisode?.title);
-    const activeLocalPath = isLocalPath(activeEpisode?.link)
-      ? activeEpisode.link
-      : isLocalPath(activeEpisode?.filePath)
-        ? activeEpisode.filePath
-        : (isSingleEpisode || isInitialEpisode) &&
-            isLocalPath(routeParams?.directUrl)
-          ? routeParams.directUrl
-          : undefined;
-
-    if (
-      activeEpisode?.id &&
-      item.id.startsWith(`${activeEpisode.id}_subtitle_`)
-    ) {
+    if (conflictsWithEpisode(item, episodeSourceLink, routeParams?.providerValue)) return false;
+    if (episodeId && item.id.startsWith(`${episodeId}_subtitle_`)) {
       return true;
     }
 
@@ -239,7 +246,7 @@ export const getDownloadedSubtitlesForMedia = (
         !isSubtitleDownloadItem(candidate) &&
         ((activeLocalPath && candidate.filePath === activeLocalPath) ||
           (episodeSourceLink &&
-            (candidate.sourceLink === episodeSourceLink ||
+            (sameEpisodeLink(candidate.sourceLink, episodeSourceLink, routeParams?.providerValue) ||
               candidate.url === episodeSourceLink ||
               candidate.filePath === episodeSourceLink))),
     );
@@ -250,7 +257,7 @@ export const getDownloadedSubtitlesForMedia = (
       return true;
     }
 
-    if (episodeSourceLink && item.sourceLink === episodeSourceLink) {
+    if (episodeSourceLink && sameEpisodeLink(item.sourceLink, episodeSourceLink, routeParams?.providerValue)) {
       return true;
     }
 
@@ -329,32 +336,9 @@ export const getCompletedDownloadPathSync = (
   if (params?.offlineOnly) return isSavedDownloadPath(episode.link) ? episode.link : null;
   if (isLocalPath(episode.link)) return episode.link;
   if (isLocalPath(episode.filePath)) return episode.filePath;
-  if (params?.directUrl && isLocalPath(params.directUrl)) {
-    const isSingleEpisode =
-      !params.episodeList || params.episodeList.length <= 1;
-    const initialEpisode =
-      typeof params.linkIndex === 'number' &&
-      params.episodeList?.[params.linkIndex];
-    const isInitialEpisode =
-      initialEpisode &&
-      ((initialEpisode.id &&
-        episode.id &&
-        initialEpisode.id === episode.id) ||
-        (initialEpisode.link &&
-          episode.link &&
-          initialEpisode.link === episode.link) ||
-        (initialEpisode.sourceLink &&
-          episode.sourceLink &&
-          initialEpisode.sourceLink === episode.sourceLink) ||
-        initialEpisode.title === episode.title);
-    if (
-      isSingleEpisode ||
-      isInitialEpisode ||
-      episode.link === params.directUrl
-    ) {
-      return params.directUrl;
-    }
-  }
+  const directPath = getInitialDownloadPath(episode, params);
+  if (directPath) return directPath;
+  const episodeId = getUnambiguousEpisodeId(episode, params);
   const allDownloads = Object.values(useDownloadsStore.getState().downloads);
   const completed = allDownloads.find(
     d =>
@@ -362,13 +346,14 @@ export const getCompletedDownloadPathSync = (
       Boolean(d.filePath) &&
       !d.isSubtitle &&
       !isSubtitleDownloadItem(d) &&
-      ((episode.id && (d.id === episode.id || d.id.includes(episode.id))) ||
+      !conflictsWithEpisode(d, episode.sourceLink || episode.link, params?.providerValue) &&
+      ((episodeId && (d.id === episodeId || d.id.includes(episodeId))) ||
         (episode.link &&
-          (d.sourceLink === episode.link ||
+          (sameEpisodeLink(d.sourceLink, episode.link, params?.providerValue) ||
             d.url === episode.link ||
             d.filePath === episode.link)) ||
         (episode.sourceLink &&
-          (d.sourceLink === episode.sourceLink ||
+          (sameEpisodeLink(d.sourceLink, episode.sourceLink, params?.providerValue) ||
             d.url === episode.sourceLink ||
             d.filePath === episode.sourceLink))),
   );
@@ -383,6 +368,7 @@ export const getCompletedDownloadPathSync = (
   const infoUrl = params?.infoUrl || params?.link;
 
   const titleMatched = allDownloads.find(d => {
+    if (conflictsWithEpisode(d, episode.sourceLink || episode.link, params?.providerValue)) return false;
     if (
       d.status !== 'completed' ||
       !d.filePath ||
@@ -461,30 +447,28 @@ export const findSameServer = (
 // A stream handed to the player for its first episode, such as the one an
 // unfinished download reads. It plays before online servers load.
 export const getInitialStream = (
-  activeEpisode: any,
-  routeParams: any,
-): Stream | undefined => {
-  const initialEpisode = routeParams?.episodeList?.[routeParams?.linkIndex];
-  return routeParams?.initialStream?.link &&
-    getEpisodeIdentity(activeEpisode) === getEpisodeIdentity(initialEpisode)
+  episode?: StreamEpisode,
+  routeParams?: InitialPlaybackRoute,
+): Stream | undefined =>
+  routeParams?.initialStream?.link && isInitialPlaybackEpisode(episode, routeParams)
     ? routeParams.initialStream
     : undefined;
-};
 
 export const getStreamQueryKey = (
-  episode: any,
-  routeParams: any,
+  episode: StreamEpisode | undefined,
+  routeParams: (InitialPlaybackRoute & {type?: string; providerValue?: string; offlineOnly?: boolean}) | undefined,
   provider: string,
-) => [
-  routeParams?.offlineOnly ? 'offline-download' : 'stream',
-  episode?.id || episode?.link || episode?.title,
-  routeParams?.type,
-  provider,
-  // Keep the initial download stream separate from a normal cached list.
-  ...(getInitialStream(episode, routeParams)
-    ? [getInitialStream(episode, routeParams)!.link]
-    : []),
-];
+) => {
+  const initialLink = routeParams?.offlineOnly ? undefined : getInitialStream(episode, routeParams)?.link;
+  return [
+    routeParams?.offlineOnly ? 'offline-download' : 'stream',
+    getStreamEpisodeKey(episode),
+    routeParams?.type,
+    routeParams?.providerValue || provider,
+    // Keep the initial download stream separate from a normal cached list.
+    ...(initialLink ? [initialLink] : []),
+  ];
+};
 
 // Shared by the player's query and the next-episode prefetch, so a prefetched
 // list stays fresh and retries exactly like one the player loaded itself.
@@ -505,6 +489,7 @@ export const streamQueryOptions = {
 };
 
 export interface StreamListRequest {
+  onStream?: (stream: Stream) => void;
   episode: any;
   routeParams: any;
   provider: string;
@@ -526,6 +511,7 @@ export const fetchStreamList = async ({
   provider,
   isLocalFailed = () => false,
   onLocalStream,
+  onStream,
   signal,
   canPromptWaf,
 }: StreamListRequest): Promise<Stream[]> => {
@@ -594,15 +580,21 @@ export const fetchStreamList = async ({
     if (signal?.aborted) abort();
     if (canPromptWaf) guardWafPrompts(controller.signal, canPromptWaf);
     try {
+      const excludedQualities = settingsStorage.getExcludedQualities() || [];
       const data = await providerManager.getStream({
         link: remoteLink,
         type: routeParams?.type,
         signal: controller.signal,
         providerValue: routeParams?.providerValue || provider,
+        ...(onStream && {onStream: (stream: Stream) => {
+          if (controller.signal.aborted || stream.link === localStream?.link ||
+              isExcludedQuality(stream.quality, excludedQualities) ||
+              (isTorrentStream(stream) && (Platform.OS === 'ios' || !settingsStorage.isTorrentEnabled()))) return;
+          onStream(stream);
+        }}),
       });
 
       // Filter out excluded qualities
-      const excludedQualities = settingsStorage.getExcludedQualities() || [];
       const filteredQualities = data?.filter(
         streamItem => !isExcludedQuality(streamItem?.quality, excludedQualities),
       );
@@ -640,7 +632,7 @@ export const fetchStreamList = async ({
     !(localStream && !isLocalFailed())
   ) {
     throw new Error(
-      'Torrent streaming is not supported on iOS yet. Try another server or provider.',
+      'P2P streaming is not supported on iOS yet. Try another server or provider.',
     );
   }
   const finalStreams =
@@ -655,6 +647,9 @@ export const fetchStreamList = async ({
   return finalStreams;
 };
 
+const EMPTY_STREAM: Stream = {server: '', link: '', type: ''};
+const NO_STREAM_UPDATES: Stream[] = [];
+
 export const useStream = ({
   activeEpisode,
   routeParams,
@@ -662,50 +657,42 @@ export const useStream = ({
   enabled = true,
   localPlaybackReady = true,
 }: UseStreamOptions) => {
-  const [selectedStream, setSelectedStream] = useState<Stream>(() => {
+  const noCache = useProviderCacheDisabled(routeParams?.providerValue || provider);
+  const activeEpisodeKey = getStreamEpisodeKey(activeEpisode);
+  const queryKey = [...getStreamQueryKey(activeEpisode, routeParams, provider), ...cacheScope(noCache)];
+  const requestKey = JSON.stringify(queryKey);
+  const requestKeyRef = useRef(requestKey);
+  requestKeyRef.current = requestKey;
+  const [updates, setUpdates] = useState<{key: string; streams: Stream[]}>();
+  const localPlaceholder = useMemo(() => {
+    const openedStream = routeParams?.offlineOnly ? undefined : externalVideoStream(routeParams);
+    if (openedStream) return [openedStream];
     const path = getCompletedDownloadPathSync(activeEpisode, routeParams);
-    return externalVideoStream(routeParams) || (path
-      ? { server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.localContent ? 'local' : 'mp4' }
-      : (!routeParams?.offlineOnly && getInitialStream(activeEpisode, routeParams)) || { server: '', link: '', type: '' });
-  });
+    return path
+      ? [{ server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.offlineOnly || routeParams?.localContent ? 'local' : 'mp4' }]
+      : undefined;
+  }, [activeEpisode, routeParams]);
+  const initialStream = routeParams?.offlineOnly ? undefined : getInitialStream(activeEpisode, routeParams);
+  const startingStream = localPlaceholder?.[0] ?? initialStream ?? EMPTY_STREAM;
+  const [selectionEpisodeKey, setSelectionEpisodeKey] = useState(activeEpisodeKey);
+  const [selectedStream, setSelectedStream] = useState<Stream>(startingStream);
+  if (selectionEpisodeKey !== activeEpisodeKey) {
+    // Reset before the native view can receive the previous episode's source.
+    setSelectionEpisodeKey(activeEpisodeKey);
+    setSelectedStream(startingStream);
+  }
   const [externalSubs, setExternalSubs] = useState<any[]>([]);
-
-  const activeEpisodeKey = getEpisodeIdentity(activeEpisode);
   const subtitleCacheKey = subtitleVideoKey(activeEpisode, routeParams, provider);
   const {savedSubtitles, saveSubtitle, removeSavedSubtitle} = useSavedSubtitles(subtitleCacheKey);
   const subtitleSourcesRef = useRef({episodeKey: activeEpisodeKey, uris: new Set<string>()});
   const activeEpisodeKeyRef = useRef(activeEpisodeKey);
   activeEpisodeKeyRef.current = activeEpisodeKey;
-  const previousEpisodeKeyRef = useRef(activeEpisodeKey);
   // Set when the downloaded file fails to play; online servers replace it.
   const [failedLocalEpisodeKey, setFailedLocalEpisodeKey] = useState<string>();
   const localFailed = failedLocalEpisodeKey === activeEpisodeKey;
   const localFailedRef = useRef(localFailed);
   localFailedRef.current = localFailed;
 
-  useEffect(() => {
-    if (previousEpisodeKeyRef.current === activeEpisodeKey) {
-      return;
-    }
-    previousEpisodeKeyRef.current = activeEpisodeKey;
-    const path = getCompletedDownloadPathSync(activeEpisode, routeParams);
-    setSelectedStream(
-      externalVideoStream(routeParams) || (path
-        ? { server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.localContent ? 'local' : 'mp4' }
-        : (!routeParams?.offlineOnly && getInitialStream(activeEpisode, routeParams)) || { server: '', link: '', type: '' }),
-    );
-  }, [activeEpisode, activeEpisodeKey, routeParams]);
-
-  const localPlaceholder = useMemo(() => {
-    const openedStream = externalVideoStream(routeParams);
-    if (openedStream) return [openedStream];
-    const path = getCompletedDownloadPathSync(activeEpisode, routeParams);
-    return path
-      ? [{ server: routeParams?.localContent ? 'Local file' : 'Downloaded', link: path, type: routeParams?.localContent ? 'local' : 'mp4' }]
-      : undefined;
-  }, [activeEpisode, routeParams]);
-
-  const initialStream = routeParams?.offlineOnly ? undefined : getInitialStream(activeEpisode, routeParams);
   const initialStreams = useMemo(
     () => localPlaceholder || (initialStream ? [initialStream] : undefined),
     [localPlaceholder, initialStream],
@@ -714,19 +701,28 @@ export const useStream = ({
   const {
     data: fetchedStreams = [],
     isLoading,
+    isFetching,
     error,
     refetch,
   } = useQuery<Stream[], Error>({
-    queryKey: getStreamQueryKey(activeEpisode, routeParams, provider),
+    queryKey,
     // Reading signal lets React Query cancel the provider call once nothing
     // needs it (player closed, episode changed), so it frees its sandbox slot.
-    queryFn: ({signal}) =>
-      fetchStreamList({
+    queryFn: ({signal}) => {
+      setUpdates(previous => previous?.key === requestKey ? previous : {key: requestKey, streams: []});
+      return fetchStreamList({
         episode: activeEpisode,
         routeParams,
         provider,
         signal,
         isLocalFailed: () => localFailedRef.current,
+        onStream: stream => {
+          if (signal.aborted || requestKeyRef.current !== requestKey) return;
+          setUpdates(previous => ({
+            key: requestKey,
+            streams: mergeStreamUpdates(previous?.key === requestKey ? previous.streams : [], [stream]),
+          }));
+        },
         // A fetch from a previous episode must not replace the current selection.
         onLocalStream: localStream => {
           if (activeEpisodeKeyRef.current === activeEpisodeKey) {
@@ -735,7 +731,8 @@ export const useStream = ({
             );
           }
         },
-      }),
+      });
+    },
     enabled:
       enabled &&
       !routeParams?.localContent &&
@@ -748,6 +745,7 @@ export const useStream = ({
     initialDataUpdatedAt: initialStreams ? 0 : undefined,
     placeholderData: initialStreams,
     ...streamQueryOptions,
+    ...(noCache && transientOptions),
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
   });
@@ -755,13 +753,19 @@ export const useStream = ({
   // Filter cached/placeholder data as soon as playback fails, even while
   // the provider refresh is still pending or has failed itself.
   const initialStreamLink = initialStream?.link;
+  const incremental = (isFetching || error) && updates?.key === requestKey
+    ? updates.streams
+    : NO_STREAM_UPDATES;
   const streamData = useMemo(
-    () => localFailed
-      ? fetchedStreams.filter(stream =>
+    () => {
+      const available = incremental.length ? mergeStreamUpdates(fetchedStreams, incremental) : fetchedStreams;
+      return localFailed
+      ? available.filter(stream =>
           !isLocalPath(stream.link) && stream.link !== initialStreamLink,
         )
-      : fetchedStreams,
-    [fetchedStreams, initialStreamLink, localFailed],
+      : available;
+    },
+    [fetchedStreams, incremental, initialStreamLink, localFailed],
   );
 
   useEffect(() => {
@@ -794,7 +798,7 @@ export const useStream = ({
     );
 
     const onlineSubs: any[] = [];
-    if (streamData && streamData.length > 0) {
+    if (!routeParams?.offlineOnly && streamData && streamData.length > 0) {
       streamData.forEach(track => {
         if (track?.subtitles?.length && track.subtitles.length > 0) {
           onlineSubs.push(...track.subtitles);
@@ -802,7 +806,7 @@ export const useStream = ({
       });
     }
 
-    const mergedSubs = [...downloadedSubs];
+    const mergedSubs = routeParams?.offlineOnly ? downloadedSubs.filter(sub => isLocalPath(sub.uri)) : [...downloadedSubs];
     onlineSubs.forEach(online => {
       const trimmedUri = typeof online?.uri === 'string' ? online.uri.trim() : '';
       if (
@@ -821,7 +825,7 @@ export const useStream = ({
     });
 
     const savedTracks = [...savedSubtitles].reverse().map(savedSubtitleTrack).filter(sub =>
-      !mergedSubs.some((managed: any) => managed.uri === sub.uri),
+      (!routeParams?.offlineOnly || isLocalPath(sub.uri)) && !mergedSubs.some((managed: any) => managed.uri === sub.uri),
     );
     const previousSources = subtitleSourcesRef.current;
     subtitleSourcesRef.current = {
@@ -833,6 +837,7 @@ export const useStream = ({
       // Their lifetime is the episode; managed provider/download tracks can refresh.
       const imported = previousSources.episodeKey === activeEpisodeKey
         ? prev.filter((sub: any) => !sub.savedSubtitleId && !previousSources.uris.has(sub.uri)
+          && (!routeParams?.offlineOnly || isLocalPath(sub.uri))
           && !mergedSubs.some((managed: any) => managed.uri === sub.uri))
         : [];
       const next = [...mergedSubs, ...savedTracks, ...imported];
@@ -840,16 +845,16 @@ export const useStream = ({
       const nextKey = next.map((s: any) => s.uri || '').join('|');
       return prevKey === nextKey ? prev : next;
     });
-  }, [streamData, activeEpisodeKey, subtitleCacheKey, savedSubtitles]);
+  }, [streamData, activeEpisodeKey, subtitleCacheKey, savedSubtitles, routeParams?.offlineOnly]);
 
   // Handle errors
   useEffect(() => {
-    if (error && !isPlayingLocal) {
+    if (error && !isPlayingLocal && streamData.length === 0) {
       console.error('Stream fetch error:', error);
       const errorMessage = error?.message || 'No stream found, try again later';
       Toast.show(errorMessage, Toast.SHORT);
     }
-  }, [error, isPlayingLocal]);
+  }, [error, isPlayingLocal, streamData.length]);
 
   const switchToNextStream = () => {
     if (routeParams?.localContent || routeParams?.offlineOnly) return false;
@@ -890,6 +895,7 @@ export const useStream = ({
   // Resolves true when the failed link is gone from the new list; the effect
   // above then moves to the same server's new link.
   const refreshLinks = async () => {
+    if (routeParams?.offlineOnly || routeParams?.localContent) return false;
     const failedLink = selectedStream.link;
     const {data} = await refetch();
     return (
@@ -906,12 +912,17 @@ export const useStream = ({
       : streamData;
   }, [localPlaceholder, streamData]);
   const selectStream: typeof setSelectedStream = useCallback(next => {
+    if (routeParams?.offlineOnly) {
+      // Offline routes may only play the opened file, never a remote or sibling stream.
+      const path = getCompletedDownloadPathSync(activeEpisode, routeParams);
+      if (typeof next === 'function' || !path || next.link !== path) return;
+    }
     if (typeof next !== 'function' && isLocalPath(next.link)) {
       localFailedRef.current = false;
       setFailedLocalEpisodeKey(undefined);
     }
     setSelectedStream(next);
-  }, []);
+  }, [activeEpisode, routeParams]);
 
   return {
     streamData: selectableStreams,
@@ -922,7 +933,8 @@ export const useStream = ({
     savedSubtitles,
     saveSubtitle,
     removeSavedSubtitle,
-    isLoading: isLoading && !isPlayingLocal,
+    isLoading: isLoading && !isPlayingLocal && incremental.length === 0,
+    findingStreams: isFetching,
     error: isPlayingLocal ? null : error,
     refetch,
     refreshLinks,

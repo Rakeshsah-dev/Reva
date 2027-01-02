@@ -10,6 +10,7 @@ import renderer, {act} from 'react-test-renderer';
 import {
   Dimensions,
   Keyboard,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -33,6 +34,7 @@ const mockRace = jest.fn((pan: unknown, tap: unknown) => ({
 }));
 
 jest.mock('expo-blur', () => ({BlurView: 'BlurView'}));
+jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'MaterialCommunityIcons');
 jest.mock('react-native-linear-gradient', () => 'LinearGradient');
 jest.mock('react-native-haptic-feedback', () => ({
   __esModule: true,
@@ -284,7 +286,11 @@ function getTranslateX(style: any): number {
   return entry?.translateX ?? 0;
 }
 
+const originalOS = Platform.OS;
 beforeEach(() => {
+  // Reva intentionally renders the Copper track on Android phones. Exercise
+  // upstream's preserved Glass variant on iOS; Android has its own regression.
+  Object.defineProperty(Platform, 'OS', {configurable: true, value: 'ios'});
   useTabVisibilityStore.setState({subpages: {}});
   jest.clearAllMocks();
   Dimensions.set({
@@ -306,6 +312,8 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {Object.defineProperty(Platform, 'OS', {configurable: true, value: originalOS});});
+
 function findGlassTabBar(tree: renderer.ReactTestRenderer) {
   const innerType = (GlassTabBar as any).type;
   return tree.root.find(
@@ -315,7 +323,7 @@ function findGlassTabBar(tree: renderer.ReactTestRenderer) {
 
 it.each([
   [0, 'Home', 'Info'],
-  [1, 'Search', 'SearchResults'],
+  [1, 'Search', 'ScrollList'],
   [2, 'WatchList', 'LocalContent'],
   [3, 'Downloads', 'DownloadedDetails'],
   [4, 'Settings', 'Extensions'],
@@ -345,6 +353,19 @@ it.each([
   act(() => publish(false));
   expect(findGlassTabBar(tree).props.hidden).toBe(false);
   expect(tree.root.findAllByType(View)[0].props.pointerEvents).toBe('box-none');
+  act(() => tree.unmount());
+});
+
+it('keeps the Glass bar visible on Search Results with subpage hiding enabled', () => {
+  const props = makeBottomTabProps(FIVE_ROUTES, 1, {
+    [FIVE_ROUTES[1].key]: {
+      index: 1,
+      routes: [{name: 'Search'}, {name: 'SearchResults'}],
+    },
+  });
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {tree = renderer.create(<StreamingTabBar {...props} />);});
+  expect(findGlassTabBar(tree).props.hidden).toBe(false);
   act(() => tree.unmount());
 });
 
@@ -659,7 +680,7 @@ it('detects subpages across direct, nested, and duplicated stack states', () => 
 
   const rootPairs = [
     ['HomeStack', 'Home', 'Info'],
-    ['SearchStack', 'Search', 'SearchResults'],
+    ['SearchStack', 'Search', 'ScrollList'],
     ['WatchListStack', 'WatchList', 'LocalContent'],
     ['DownloadsStack', 'Downloads', 'DownloadedDetails'],
     ['SettingsStack', 'Settings', 'Extensions'],
@@ -996,5 +1017,20 @@ it('syncs sibling TabBarOverlayOutlet from TabBarOverlayPublisher without remoun
 
   expect(findGlassTabBar(tree).props.selectedIndex).toBe(4);
   expect(tree.root.findByType(BlurView)).toBe(initialBlurView);
+  act(() => tree.unmount());
+});
+
+
+it('keeps Copper styling and makes Feed available alongside the five existing Android tabs', () => {
+  Object.defineProperty(Platform, 'OS', {configurable: true, value: 'android'});
+  const routes = [FIVE_ROUTES[0], {key: 'feed', name: 'FeedStack', title: 'Feed'}, ...FIVE_ROUTES.slice(1)];
+  const props = makeBottomTabProps(routes);
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {tree = renderer.create(<StreamingTabBar {...props} />);});
+  const tabs = tree.root.findAll(node => node.props.accessibilityRole === 'tab' && typeof node.props.onPress === 'function');
+  expect(tabs.map(n => n.props.accessibilityLabel)).toEqual(['Home','Feed','Search','Library','Downloads','Settings']);
+  const feed = tabs.find(node => node.props.accessibilityLabel === 'Feed');
+  act(() => {feed!.props.onPress();});
+  expect(props.navigation.navigate).toHaveBeenCalledWith('FeedStack', undefined);
   act(() => tree.unmount());
 });

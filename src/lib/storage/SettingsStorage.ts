@@ -1,7 +1,15 @@
+import {Platform} from 'react-native';
+import {isPlayStoreBuild} from '../appBuildConfig';
 import {normalizePlayerControlStyle, PlayerControlStyle} from '../player/controlStyle';
 import {mainStorage} from './StorageService';
 import {SettingsKeys} from './settingsKeys';
 import {normalizePlayerControlLayout, PlayerControlLayout, PlayerControlId, PLAYER_CONTROL_IDS} from '../player/controlLayout';
+import {
+  normalizeHiddenNavigationTabs,
+  normalizeNavigationTabOrder,
+  type HideableNavigationTabId,
+  type NavigationTabId,
+} from '../navigation/navigationTabs';
 import {
   DownloadLocationConfig,
   getDownloadLocationDisplayValue,
@@ -9,8 +17,14 @@ import {
   serializeDownloadLocation,
 } from '../downloadLocation';
 import {
+  type AmbientFluidMode,
   type BackgroundPresetId,
+  type BaseBackgroundPresetId,
+  isAmbientBackground,
+  isValidAmbientFluidMode,
   isValidBackgroundPresetId,
+  normalizeBaseBackgroundStyle,
+  resolveLegacyAmbientFluidMode,
 } from '../../theme/backgrounds';
 
 export {SettingsKeys};
@@ -51,6 +65,23 @@ export const SEEK_INTERVAL_OPTIONS = [
   5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90,
 ] as const;
 const DEFAULT_SEEK_INTERVAL = 10;
+
+/** Seconds sought across one full-width horizontal swipe gesture. */
+export const HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE = {
+  min: 30,
+  max: 900,
+  step: 15,
+  default: 120,
+} as const;
+
+const clampHorizontalSwipeSeekSeconds = (value: number | undefined): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE.default;
+  }
+  const {min, max, step} = HORIZONTAL_SWIPE_SEEK_SECONDS_RANGE;
+  const snapped = Math.round(value / step) * step;
+  return Math.max(min, Math.min(max, snapped));
+};
 
 const isValidSeekInterval = (value: number | undefined): value is number =>
   (SEEK_INTERVAL_OPTIONS as readonly number[]).includes(value as number);
@@ -138,11 +169,45 @@ export class SettingsStorage {
 
   /** Off: a torrent downloads only about a minute ahead of playback. */
   isTorrentFullDownload(): boolean {
-    return mainStorage.getBool(SettingsKeys.TORRENT_FULL_DOWNLOAD, true);
+    return isPlayStoreBuild() || mainStorage.getBool(SettingsKeys.TORRENT_FULL_DOWNLOAD, true);
   }
 
   setTorrentFullDownload(enabled: boolean): void {
     mainStorage.setBool(SettingsKeys.TORRENT_FULL_DOWNLOAD, enabled);
+  }
+
+  // The Play Store preference is local. Its presence records playback consent
+  // even after the user turns P2P off. Backups contain only the GitHub setting.
+  hasPlayStoreP2pConsent(): boolean {
+    return mainStorage.hasKey(SettingsKeys.PLAY_STORE_P2P_ENABLED);
+  }
+
+  isTorrentEnabled(): boolean {
+    if (Platform.OS === 'ios') {
+      return false;
+    }
+    const key = isPlayStoreBuild()
+      ? SettingsKeys.PLAY_STORE_P2P_ENABLED
+      : SettingsKeys.TORRENT_ENABLED;
+    return mainStorage.getBool(key, false);
+  }
+
+  setTorrentEnabled(enabled: boolean): void {
+    if (isPlayStoreBuild()) {
+      if (enabled || this.hasPlayStoreP2pConsent()) {
+        mainStorage.setBool(SettingsKeys.PLAY_STORE_P2P_ENABLED, enabled);
+      }
+      return;
+    }
+    mainStorage.setBool(SettingsKeys.TORRENT_ENABLED, enabled);
+  }
+
+  isTorrentSeedingEnabled(): boolean {
+    return isPlayStoreBuild() || mainStorage.getBool(SettingsKeys.TORRENT_SEEDING_ENABLED, true);
+  }
+
+  setTorrentSeedingEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.TORRENT_SEEDING_ENABLED, enabled);
   }
 
   isSyncEnabled(): boolean {
@@ -173,13 +238,43 @@ export class SettingsStorage {
     mainStorage.setString(SettingsKeys.THEME_MODE, mode);
   }
 
-  getBackgroundStyle(): BackgroundPresetId {
+  getBackgroundStyle(): BaseBackgroundPresetId {
     const value = mainStorage.getString(SettingsKeys.THEME_BACKGROUND);
-    return isValidBackgroundPresetId(value) ? value : 'reva-dark';
+    return isValidBackgroundPresetId(value)
+      ? normalizeBaseBackgroundStyle(value)
+      : 'reva-dark';
   }
 
   setBackgroundStyle(style: BackgroundPresetId): void {
+    if (isAmbientBackground(style)) {
+      this.setAmbientFluidMode('all');
+      return;
+    }
+    const storedStyle = mainStorage.getString(SettingsKeys.THEME_BACKGROUND);
+    const storedMode = mainStorage.getString(SettingsKeys.AMBIENT_FLUID_MODE);
+    if (
+      isAmbientBackground(storedStyle) &&
+      !isValidAmbientFluidMode(storedMode)
+    ) {
+      this.setAmbientFluidMode(this.getAmbientFluidMode());
+    }
     mainStorage.setString(SettingsKeys.THEME_BACKGROUND, style);
+  }
+
+  getAmbientFluidMode(): AmbientFluidMode {
+    const mode = mainStorage.getString(SettingsKeys.AMBIENT_FLUID_MODE);
+    if (isValidAmbientFluidMode(mode)) {
+      return mode;
+    }
+    return resolveLegacyAmbientFluidMode(
+      mainStorage.getString(SettingsKeys.THEME_BACKGROUND),
+      mainStorage.getBool(SettingsKeys.AMBIENT_FLUID_INFO_ONLY, false),
+    );
+  }
+
+  setAmbientFluidMode(mode: AmbientFluidMode): void {
+    mainStorage.setString(SettingsKeys.AMBIENT_FLUID_MODE, mode);
+    mainStorage.setBool(SettingsKeys.AMBIENT_FLUID_INFO_ONLY, mode === 'info');
   }
 
   isCustomTheme(): boolean {
@@ -212,6 +307,24 @@ export class SettingsStorage {
     mainStorage.setString(SettingsKeys.ACCENT_SOURCE, source);
   }
 
+  /** Discord Rich Presence. Off by default. */
+  isDiscordPresenceEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.DISCORD_PRESENCE, false);
+  }
+
+  setDiscordPresenceEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.DISCORD_PRESENCE, enabled);
+  }
+
+  /** Show title, episode, poster, and progress on Discord when enabled. */
+  isDiscordPresenceDetailsEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.DISCORD_PRESENCE_DETAILS, true);
+  }
+
+  setDiscordPresenceDetailsEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.DISCORD_PRESENCE_DETAILS, enabled);
+  }
+
   isDynamicInfoAccentEnabled(): boolean {
     return mainStorage.getBool(SettingsKeys.DYNAMIC_INFO_ACCENT, true);
   }
@@ -238,7 +351,7 @@ export class SettingsStorage {
 
   // UI preferences
   showTabBarLabels(): boolean {
-    return mainStorage.getBool(SettingsKeys.SHOW_TAB_BAR_LABELS, true);
+    return mainStorage.getBool(SettingsKeys.SHOW_TAB_BAR_LABELS, false);
   }
 
   setShowTabBarLabels(show: boolean): void {
@@ -264,12 +377,50 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.HIDE_GLASS_TAB_BAR_IN_SUBPAGES, hide);
   }
 
+  getNavigationTabOrder(): NavigationTabId[] {
+    return normalizeNavigationTabOrder(
+      mainStorage.getArray<string>(SettingsKeys.NAVIGATION_TAB_ORDER),
+    );
+  }
+
+  setNavigationTabOrder(order: readonly NavigationTabId[]): void {
+    mainStorage.setArray(
+      SettingsKeys.NAVIGATION_TAB_ORDER,
+      normalizeNavigationTabOrder(order),
+    );
+  }
+
+  getHiddenNavigationTabs(): HideableNavigationTabId[] {
+    const stored = mainStorage.getArray<string>(
+      SettingsKeys.HIDDEN_NAVIGATION_TABS,
+    );
+    if (Array.isArray(stored)) {
+      return normalizeHiddenNavigationTabs(stored);
+    }
+    return mainStorage.getBool(SettingsKeys.HIDE_DOWNLOADS_TAB, false)
+      ? ['DownloadsStack']
+      : [];
+  }
+
+  setHiddenNavigationTabs(tabs: readonly HideableNavigationTabId[]): void {
+    const normalized = normalizeHiddenNavigationTabs(tabs);
+    mainStorage.setArray(SettingsKeys.HIDDEN_NAVIGATION_TABS, normalized);
+    mainStorage.setBool(
+      SettingsKeys.HIDE_DOWNLOADS_TAB,
+      normalized.includes('DownloadsStack'),
+    );
+  }
+
   hideDownloadsTab(): boolean {
-    return mainStorage.getBool(SettingsKeys.HIDE_DOWNLOADS_TAB, false);
+    return this.getHiddenNavigationTabs().includes('DownloadsStack');
   }
 
   setHideDownloadsTab(hide: boolean): void {
-    mainStorage.setBool(SettingsKeys.HIDE_DOWNLOADS_TAB, hide);
+    const current = this.getHiddenNavigationTabs();
+    const next = hide
+      ? [...current, 'DownloadsStack' as const]
+      : current.filter(tab => tab !== 'DownloadsStack');
+    this.setHiddenNavigationTabs(next);
   }
 
   /** Continue watching row on Home. Playback positions are saved either way. */
@@ -452,6 +603,17 @@ export class SettingsStorage {
     mainStorage.setBool(SettingsKeys.AUTO_PLAY_NEXT_EPISODE, enabled);
   }
 
+  isCarAudioContinueWhileDrivingEnabled(): boolean {
+    return mainStorage.getBool(
+      SettingsKeys.CAR_AUDIO_CONTINUE_WHILE_DRIVING,
+      true,
+    );
+  }
+
+  setCarAudioContinueWhileDriving(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.CAR_AUDIO_CONTINUE_WHILE_DRIVING, enabled);
+  }
+
   isAmbientVideoEnabled(): boolean {
     return mainStorage.getBool(SettingsKeys.AMBIENT_VIDEO, false);
   }
@@ -527,6 +689,27 @@ export class SettingsStorage {
 
   setSwipeGestureEnabled(enabled: boolean): void {
     mainStorage.setBool(SettingsKeys.ENABLE_SWIPE_GESTURE, enabled);
+  }
+
+  isHorizontalSwipeSeekEnabled(): boolean {
+    return mainStorage.getBool(SettingsKeys.ENABLE_HORIZONTAL_SWIPE_SEEK, false);
+  }
+
+  setHorizontalSwipeSeekEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.ENABLE_HORIZONTAL_SWIPE_SEEK, enabled);
+  }
+
+  getHorizontalSwipeSeekSeconds(): number {
+    return clampHorizontalSwipeSeekSeconds(
+      mainStorage.getNumber(SettingsKeys.HORIZONTAL_SWIPE_SEEK_SECONDS),
+    );
+  }
+
+  setHorizontalSwipeSeekSeconds(seconds: number): void {
+    mainStorage.setNumber(
+      SettingsKeys.HORIZONTAL_SWIPE_SEEK_SECONDS,
+      clampHorizontalSwipeSeekSeconds(seconds),
+    );
   }
 
   isVolumeBoostEnabled(): boolean {
@@ -624,7 +807,21 @@ export class SettingsStorage {
     );
   }
 
-  getPlaybackSpeed(): number {
+  private showSpeeds(): [string, number][] {
+    try {
+      const values = JSON.parse(mainStorage.getString('show-speeds') || '[]');
+      if (!Array.isArray(values)) return [];
+      return values.filter((entry): entry is [string, number] =>
+        Array.isArray(entry) && typeof entry[0] === 'string' && isAllowedPlaybackSpeed(entry[1]),
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  getPlaybackSpeed(showKey?: string): number {
+    const saved = showKey ? this.showSpeeds().find(([key]) => key === showKey)?.[1] : undefined;
+    if (isAllowedPlaybackSpeed(saved)) return saved;
     const value = mainStorage.getNumber(SettingsKeys.PLAYBACK_SPEED);
     return isAllowedPlaybackSpeed(value) ? value : DEFAULT_PLAYBACK_SPEED;
   }
@@ -693,8 +890,13 @@ export class SettingsStorage {
     mainStorage.setString(SettingsKeys.PLAYER_CONTROL_LAYOUT, JSON.stringify(normalizePlayerControlLayout(layout)));
   }
 
-  setPlaybackSpeed(speed: number): void {
+  setPlaybackSpeed(speed: number, showKey?: string): void {
     if (isAllowedPlaybackSpeed(speed)) {
+      if (showKey) {
+        const other = this.showSpeeds().filter(([key]) => key !== showKey);
+        mainStorage.setString('show-speeds', JSON.stringify([[showKey, speed], ...other].slice(0, 500)));
+        return;
+      }
       mainStorage.setNumber(SettingsKeys.PLAYBACK_SPEED, speed);
     }
   }
@@ -948,6 +1150,28 @@ export class SettingsStorage {
 
   setWarpEnabled(enabled: boolean): void {
     mainStorage.setBool(SettingsKeys.WARP_ENABLED, enabled);
+  }
+
+  isTorrentRouteViaWarp(): boolean {
+    if (Platform.OS === 'ios') {
+      return false;
+    }
+    return isPlayStoreBuild() || mainStorage.getBool(SettingsKeys.TORRENT_ROUTE_VIA_WARP, true);
+  }
+
+  setTorrentRouteViaWarp(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.TORRENT_ROUTE_VIA_WARP, enabled);
+  }
+
+  isTorrentWarpKillSwitchEnabled(): boolean {
+    if (Platform.OS === 'ios') {
+      return false;
+    }
+    return !isPlayStoreBuild() && mainStorage.getBool(SettingsKeys.TORRENT_WARP_KILL_SWITCH, false);
+  }
+
+  setTorrentWarpKillSwitchEnabled(enabled: boolean): void {
+    mainStorage.setBool(SettingsKeys.TORRENT_WARP_KILL_SWITCH, enabled);
   }
 
   // ByeDPI Anti-DPI

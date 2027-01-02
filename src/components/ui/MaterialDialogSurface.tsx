@@ -1,3 +1,6 @@
+import AppToastHost from '../AppToastHost';
+import GlassReflection from './GlassReflection';
+import {isLightHex} from '../../theme/seeds';
 import {BasicAlertDialog, Host, RNHostView} from '@expo/ui/jetpack-compose';
 import React, {useEffect, useRef} from 'react';
 import {
@@ -6,13 +9,13 @@ import {
   Pressable,
   StyleSheet,
   TVFocusGuideView,
+  UIManager,
   View,
   ViewStyle,
+  findNodeHandle,
 } from 'react-native';
 import {useM3Colors, useM3HostTheme} from '../../theme/M3PaletteContext';
 import {isTV} from '../../lib/tv';
-import GlassReflection from './GlassReflection';
-import {isLightHex} from '../../theme/seeds';
 
 interface MaterialDialogSurfaceProps {
   visible: boolean;
@@ -51,8 +54,25 @@ const MaterialDialogSurface = ({
       <Modal
         visible={visible}
         transparent
+        statusBarTranslucent
         animationType="fade"
-        onShow={() => dialogFocusRef.current?.requestTVFocus()}
+        onShow={() => {
+          const guide = dialogFocusRef.current as
+            | {requestTVFocus?: () => void}
+            | null;
+          if (typeof guide?.requestTVFocus === 'function') {
+            guide.requestTVFocus();
+          } else {
+            const handle = guide ? findNodeHandle(guide as any) : null;
+            if (handle) {
+              UIManager.dispatchViewManagerCommand(
+                handle,
+                'requestTVFocus',
+                [],
+              );
+            }
+          }
+        }}
         onRequestClose={() => {
           if (dismissible) onDismiss();
         }}>
@@ -96,6 +116,7 @@ const MaterialDialogSurface = ({
             {children}
           </TVFocusGuideView>
         </View>
+        <AppToastHost modal />
       </Modal>
     );
   }

@@ -16,6 +16,7 @@ interface Props {
   selecting: boolean;
   selected: boolean;
   busy: boolean;
+  isCompleted?: boolean;
   onPress: () => void;
   onLongPress: () => void;
   onDelete: () => void;
@@ -30,6 +31,7 @@ export default function ManagedEpisodeRow({
   selecting,
   selected,
   busy,
+  isCompleted = false,
   onPress,
   onLongPress,
   onDelete,
@@ -75,6 +77,7 @@ export default function ManagedEpisodeRow({
         borderWidth: 1,
         borderColor:
           selected && selecting ? colors.primary : colors.outlineVariant,
+        opacity: isCompleted ? 0.6 : 1,
       }}>
       <TVFocusable
         ref={controlRef}

@@ -108,6 +108,28 @@ it('preserves stream objects and quality indexes when selecting visible rows', (
   act(() => tree.unmount());
 });
 
+it('shows provider P2P wording and selects the original stream', () => {
+  const stream: Stream = {
+    server: 'Torrent server',
+    type: 'torrent',
+    link: 'magnet:?xt=urn:btih:example',
+    tags: ['BitTorrent', 'HDR'],
+  };
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(<PlayerSourceMenu {...props} streams={[stream]} />);
+  });
+
+  const row = tree.root.findAllByType(PlayerMenuRow).find(
+    candidate => candidate.props.title === 'P2P server',
+  )!;
+  expect(row.props.detail).toBe('P2P');
+  expect(row.props.tags).toEqual(['P2P', 'HDR']);
+  act(() => row.props.onPress());
+  expect(props.onSelectStream.mock.calls[0][0]).toBe(stream);
+  act(() => tree.unmount());
+});
+
 it('shows live resolution under Auto without changing the adaptive selection or repainting server rows', () => {
   let tree!: renderer.ReactTestRenderer;
   act(() => {tree = renderer.create(<PlayerSourceMenu {...props} activeResolution="720p" />);});
@@ -206,10 +228,23 @@ it('distinguishes duplicate servers without showing their signed query', () => {
   act(() => { tree = renderer.create(<PlayerSourceMenu {...props} streams={duplicates} />); });
   const rows = tree.root.findAllByType(PlayerMenuRow).filter(row => row.props.title.startsWith('CF Worker'));
   expect(rows.map(row => [row.props.title, row.props.detail])).toEqual([
-    ['CF Worker 1', 'media.example · .mkv.zip'],
-    ['CF Worker 2', 'media.example · .mkv'],
+    ['CF Worker 1', 'media.example · .mkv.zip · MP4'],
+    ['CF Worker 2', 'media.example · .mkv · MP4'],
   ]);
   act(() => rows[1].props.onPress());
   expect(props.onSelectStream).toHaveBeenCalledWith(duplicates[1]);
+  act(() => tree.unmount());
+});
+
+it('keeps an offline saved-file menu read-only with respect to other files', () => {
+  const stream: Stream = {server: 'Downloaded', type: 'local', link: 'file:///downloads/movie.mp4'};
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(<PlayerSourceMenu {...props} isLocal streams={[stream]}
+      selectedUrl={stream.link} onSelectLocal={undefined}/>);
+  });
+  const rows = tree.root.findAllByType(PlayerMenuRow);
+  expect(rows.some(row => row.props.title === 'Local video')).toBe(false);
+  expect(rows.some(row => row.props.title === 'Downloaded')).toBe(true);
   act(() => tree.unmount());
 });

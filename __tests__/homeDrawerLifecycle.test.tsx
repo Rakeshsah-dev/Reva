@@ -5,11 +5,16 @@ import Home from '../src/screens/home/Home';
 jest.mock('@react-navigation/native', () => ({useIsFocused: () => true, useFocusEffect: jest.fn()}));
 jest.mock('../src/lib/zustand/contentStore', () => ({__esModule: true, default: (select: any) => select({provider: {value: 'test'}, installedProviders: [{value: 'test'}]})}));
 jest.mock('../src/lib/zustand/herostore', () => ({__esModule: true, default: (select: any) => select({setHeroes: jest.fn()})}));
-jest.mock('../src/lib/zustand/navigationPreferencesStore', () => ({__esModule: true, default: (select: any) => select({showContinueWatching: false})}));
+let mockDisableDrawer = false;
+jest.mock('../src/lib/zustand/navigationPreferencesStore', () => ({
+  __esModule: true,
+  default: (select: any) =>
+    select({showContinueWatching: false, disableDrawer: mockDisableDrawer}),
+}));
 jest.mock('../src/lib/hooks/useHomePageData', () => ({useHomePageData: () => ({data: [], catalog: [], isLoading: false}), getRandomHeroPosts: () => [], clearHeroCache: jest.fn()}));
 jest.mock('../src/lib/hooks/useStagedHomeRows', () => ({useStagedHomeRows: (rows: any) => ({rows})}));
-jest.mock('../src/lib/storage', () => ({mainStorage: {getBool: () => false}}));
-jest.mock('../src/lib/sync/syncService', () => ({syncFromSharedFolder: jest.fn()}));
+jest.mock('../src/lib/storage', () => ({mainStorage: {getBool: () => false, getObject: () => undefined}}));
+jest.mock('../src/lib/sync/syncService', () => ({syncFromSharedFolder: jest.fn(), syncFromSharedFolderIfDue: jest.fn()}));
 jest.mock('../src/theme/M3PaletteContext', () => ({useM3Colors: () => ({})}));
 jest.mock('../src/lib/tv/constants', () => ({isTV: false}));
 jest.mock('react-native-drawer-layout', () => ({Drawer: 'Drawer'}));
@@ -24,10 +29,17 @@ jest.mock('react-native-reanimated', () => ({
 }));
 jest.mock('react-native-gesture-handler', () => ({GestureHandlerRootView: require('react-native').View}));
 jest.mock('@shopify/flash-list', () => ({FlashList: (props: any) => require('react').createElement('List', props, props.ListHeaderComponent)}));
+jest.mock('../src/lib/zustand/titlePreviewStore', () => ({
+  __esModule: true,
+  default: (select: (state: object) => unknown) => select({activePreview: null}),
+}));
 jest.mock('../src/components/Hero', () => 'Hero');
 jest.mock('../src/components/RevaHomeHeader', () => 'RevaHomeHeader');
 jest.mock('../src/components/HomeProviderSearch', () => 'HomeProviderSearch');
+jest.mock('../src/components/feed/CatalogEditorModal', () => 'CatalogEditorModal');
 jest.mock('../src/components/Slider', () => 'Slider');
+jest.mock('../src/components/ui/FocusedStatusBar', () => 'StatusBar');
+jest.mock('../src/components/tv/TVFocusGuide', () => ({TVFocusGuide: ({children}: any) => children}));
 jest.mock('../src/components/ProviderDrawer', () => 'ProviderDrawer');
 jest.mock('../src/screens/home/components/CopperProviderWheel', () => 'ProviderWheel');
 jest.mock('../src/components/ContinueWatching', () => 'ContinueWatching');
@@ -37,6 +49,10 @@ jest.mock('../src/components/ui/Text', () => require('react-native').Text);
 jest.mock('../src/components/Touturial', () => 'Tutorial');
 jest.mock('../src/components/ErrorBoundary', () => ({QueryErrorBoundary: ({children}: any) => children}));
 jest.mock('expo-status-bar', () => ({StatusBar: 'StatusBar'}));
+
+beforeEach(() => {
+  mockDisableDrawer = false;
+});
 
 it('keeps hero controls paused through closing and enables reopening after completion', () => {
   let tree!: renderer.ReactTestRenderer;
@@ -60,5 +76,22 @@ it('keeps hero controls paused through closing and enables reopening after compl
   act(() => hero().props.onOpenDrawer());
   expect(wheel()).toBeDefined();
   expect(drawer().props.open).toBe(false);
+  act(() => tree.unmount());
+});
+
+it('disables swipe gestures while keeping drawer opening and content available when disableDrawer is true', () => {
+  mockDisableDrawer = true;
+  let tree!: renderer.ReactTestRenderer;
+  act(() => {
+    tree = renderer.create(<Home {...({} as any)} />);
+  });
+  const hero = () => tree.root.findByType('Hero');
+  const drawer = () => tree.root.findByType('Drawer');
+  expect(drawer().props.swipeEnabled).toBe(false);
+  expect(drawer().props.swipeEdgeWidth).toBe(0);
+  expect(drawer().props.renderDrawerContent()).not.toBeNull();
+  act(() => hero().props.onOpenDrawer());
+  expect(drawer().props.open).toBe(false);
+  expect(tree.root.findByType('ProviderWheel')).toBeDefined();
   act(() => tree.unmount());
 });

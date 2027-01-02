@@ -22,7 +22,12 @@ import {
   View,
   findNodeHandle,
 } from 'react-native';
-import {extractImageAccent} from '../lib/imageAccent';
+import {extractImageAccent, getCachedAmbientPalette} from '../lib/imageAccent';
+import useAmbientArtworkStore from '../lib/zustand/ambientArtworkStore';
+import useThemeStore from '../lib/zustand/themeStore';
+import {resolveAmbientFluidMode} from '../theme/backgrounds';
+import {useAmbientBackdrop} from '../theme/ThemeBackdropContext';
+import {AmbientHeroScrim} from '../theme/AmbientBackdrop';
 import LinearGradient from 'react-native-linear-gradient';
 import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {
@@ -45,6 +50,8 @@ import useCopperHeroStore, {COPPER_HERO_ACCENT} from '../lib/zustand/copperHeroS
 import useWatchListStore, {type WatchList} from '../lib/zustand/watchListStore';
 import useNavigationPreferencesStore from '../lib/zustand/navigationPreferencesStore';
 import LibraryCollectionDialog from './library/LibraryCollectionDialog';
+import type {Content} from '../lib/tracking/types';
+import {libraryDestinations} from '../lib/tracking/registry';
 import {useM3Colors} from '../theme/M3PaletteContext';
 import {isLightHex, mixHex} from '../theme/seeds';
 
@@ -212,10 +219,12 @@ export const HeroTopButton = React.forwardRef<
 const Hero = memo(
   ({isDrawerOpen, isVisible = true, externalControls = false, onOpenDrawer, posts = EMPTY_HEROES}: HeroProps) => {
     const colors = useM3Colors();
+    const ambientMode = useThemeStore(state => resolveAmbientFluidMode(state.ambientFluidMode, state.backgroundStyle));
+    const ambientBackdrop = useAmbientBackdrop();
     const insets = useSafeAreaInsets();
     const [logoFailed, setLogoFailed] = useState(false);
     const [searchActive, setSearchActive] = useState(false);
-    const [libraryItem, setLibraryItem] = useState<WatchList | null>(null);
+    const [libraryItem, setLibraryItem] = useState<{item: WatchList; content: Content} | null>(null);
     const searchButtonColor = useCopperHeroStore(state => state.accent);
     const setAccent = useCopperHeroStore(state => state.setAccent);
     const heroActionsFocused = useRef(false);
@@ -336,10 +345,7 @@ const Hero = memo(
     const showHamburgerMenu = useNavigationPreferencesStore(
       state => state.showHamburgerMenu ?? true,
     );
-    const disableDrawer = useNavigationPreferencesStore(
-      state => Boolean(state.disableDrawer),
-    );
-    const showMenuButton = showHamburgerMenu && (isTV || !disableDrawer);
+    const showMenuButton = showHamburgerMenu;
     const effectiveHamburgerNode = showMenuButton ? hamburgerNode : null;
     const topFocusNode = effectiveHamburgerNode ?? searchNode ?? undefined;
     const inLibrary = useWatchListStore(
@@ -365,8 +371,15 @@ const Hero = memo(
       };
       const {collections, removeItem, setItemCollections} =
         useWatchListStore.getState();
-      if (collections.length !== 1) {
-        setLibraryItem(item);
+      const content: Content = {
+        ...item,
+        kind: heroData?.type === 'movie' ? 'movie' : 'series',
+        imdbId: heroData?.imdbId,
+        tmdbId: heroData?.tmdbId,
+        isAnime: heroData?.isAnime,
+      };
+      if (collections.length !== 1 || libraryDestinations(content).length) {
+        setLibraryItem({item, content});
       } else if (inLibrary) {
         removeItem(item.link);
       } else {
@@ -404,7 +417,14 @@ const Hero = memo(
       if (loadedImageUri !== imageUri) return;
       let cancelled = false;
       extractImageAccent(imageUri, 'shared-image-accent-v3:' + imageUri).then(
-        accent => {if (!cancelled) setAccent(accent);},
+        accent => {
+          if (cancelled) return;
+          setAccent(accent);
+          if (ambientMode === 'all') {
+            const palette = getCachedAmbientPalette('shared-image-accent-v3:' + imageUri);
+            if (palette) useAmbientArtworkStore.getState().setArtworkPalette(imageUri, palette);
+          }
+        },
         () => {if (!cancelled) setAccent();},
       );
       return () => {
@@ -418,6 +438,7 @@ const Hero = memo(
       isFocused,
       appActive,
       setAccent,
+      ambientMode,
     ]);
     const genres = useMemo(
       // Poster mode keeps genres to one short row to leave the poster room.
@@ -437,7 +458,7 @@ const Hero = memo(
     }, [hero, heroData, navigation, provider.value]);
 
     const isLight = isLightHex(colors.background);
-    const fadeColor = mixHex(searchButtonColor, colors.background, isLight ? 0.93 : 0.86);
+    const fadeColor = ambientBackdrop?.baseColor ?? mixHex(searchButtonColor, colors.background, isLight ? 0.93 : 0.86);
     const gradientColors = isLight
       ? [
           'rgba(0,0,0,0.22)',
@@ -462,7 +483,7 @@ const Hero = memo(
       <GestureDetector gesture={swipeGesture}>
         <View
           style={{
-            backgroundColor: fadeColor,
+            backgroundColor: ambientBackdrop ? 'transparent' : fadeColor,
             height: heroHeight,
             overflow: 'hidden',
             marginHorizontal: 0,
@@ -497,11 +518,15 @@ const Hero = memo(
             )}
           </Animated.View>
 
-          <LinearGradient
-            colors={gradientColors}
-            locations={gradientLocations}
-            style={{position: 'absolute', inset: 0}}
-          />
+          {ambientBackdrop ? (
+            <AmbientHeroScrim backdrop={ambientBackdrop} heroHeight={heroHeight} viewportHeight={viewportHeight} />
+          ) : (
+            <LinearGradient
+              colors={gradientColors}
+              locations={gradientLocations}
+              style={{position: 'absolute', inset: 0}}
+            />
+          )}
           {!externalControls && <TVFocusGuide
             trapFocusUp={true}
             style={{
@@ -637,7 +662,8 @@ const Hero = memo(
           {libraryItem && (
             <LibraryCollectionDialog
               visible
-              item={libraryItem}
+              item={libraryItem.item}
+              content={libraryItem.content}
               onClose={() => setLibraryItem(null)}
             />
           )}

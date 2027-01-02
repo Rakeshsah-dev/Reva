@@ -205,9 +205,8 @@ it('keeps drag gestures stable and saves only the completed drop', () => {
   act(() => gesture.update({translationX: 150, translationY: -74}));
   expect(onSave).not.toHaveBeenCalled();
   act(() => gesture.end({absoluteX: 160, absoluteY: 40}));
-  press('To top');
-  expect(onHaptic).toHaveBeenCalledTimes(3);
-  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['sleep', 'lock', 'cast', 'decoder', 'audio']);
+  expect(onHaptic).toHaveBeenCalledTimes(2);
+  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['lock', 'cast', 'audio', 'settings']);
   act(() => tree.unmount());
 });
 
@@ -233,11 +232,18 @@ it('saves style choices immediately and sliders when interaction finishes', () =
   press('Style'); press('Short'); press('Right');
   expect(onSave.mock.calls.at(-1)![2]).toEqual(expect.objectContaining({labels: 'short', alignment: 'right'}));
   onSave.mockClear();
-  const opacity = tree.root.findAllByType('Slider' as any)[0];
-  act(() => opacity.props.onValueChange(0.5));
+  const sliders = tree.root.findAllByType('Slider' as any);
+  const bgOpacity = sliders[0];
+  act(() => bgOpacity.props.onValueChange(0.5));
   expect(onSave).not.toHaveBeenCalled();
-  act(() => opacity.props.onValueChangeFinished());
+  act(() => bgOpacity.props.onValueChangeFinished());
   expect(onSave.mock.calls.at(-1)![2].backgroundOpacity).toBe(0.5);
+  onSave.mockClear();
+  const controlsOpacity = sliders[1];
+  act(() => controlsOpacity.props.onValueChange(0.65));
+  expect(onSave).not.toHaveBeenCalled();
+  act(() => controlsOpacity.props.onValueChangeFinished());
+  expect(onSave.mock.calls.at(-1)![2].controlOpacity).toBe(0.65);
   act(() => tree.unmount());
 });
 
@@ -245,12 +251,14 @@ it('supports TV moves and does not save rejected moves into a full row', () => {
   mockIsTV = true;
   const {tree, press, onSave} = makeEditor();
   press('Move speed'); press('To top');
-  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['sleep', 'lock', 'cast', 'decoder', 'speed']);
+  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['lock', 'cast', 'speed', 'settings']);
+  press('Move subtitle'); press('To top');
+  expect(onSave.mock.calls.at(-1)![0].top).toEqual(['lock', 'cast', 'speed', 'subtitle', 'settings']);
   onSave.mockClear();
   press('Move audio'); press('To top');
   expect(onSave).not.toHaveBeenCalled();
   press('To menu');
-  expect(onSave.mock.calls.at(-1)![0].more).toEqual(['audio']);
+  expect(onSave.mock.calls.at(-1)![0].more).toContain('audio');
   act(() => tree.unmount());
 });
 

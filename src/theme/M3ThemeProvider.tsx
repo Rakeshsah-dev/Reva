@@ -1,4 +1,4 @@
-import React, {useCallback, useMemo} from 'react';
+import React, {useContext, useMemo} from 'react';
 import {StyleSheet, useColorScheme, View} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {vars} from 'nativewind';
@@ -9,73 +9,37 @@ import {
   createMinimalSurfaceRoles,
   DEFAULT_SEED,
 } from './seeds';
-import {resolveThemeBackground} from './backgrounds';
+import {
+  type BackgroundPresetId,
+  isAmbientBackground,
+  resolveAmbientFluidMode,
+  resolveAppBackgroundStyle,
+  resolveThemeBackground,
+  type ThemeScheme,
+} from './backgrounds';
 import {COPPER, COPPER_INK, copperDark} from './copperCinema';
+import {resolveAmbientBackdrop} from './ambientPalette';
+import {AmbientBackdrop} from './AmbientBackdrop';
 import {M3HostThemeContext, M3PaletteContext} from './M3PaletteContext';
-import {ThemeBackdropContext} from './ThemeBackdropContext';
+import {
+  AmbientBackdropContext,
+  type ThemeBackdropComponent,
+  ThemeBackdropContext,
+  ThemeBackdropDataContext,
+} from './ThemeBackdropContext';
+import useAmbientArtworkStore from '../lib/zustand/ambientArtworkStore';
 import useThemeStore from '../lib/zustand/themeStore';
 
 export const FIXED_THEME_PRIMARY = '#E4E4E4';
 
-export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
-  const primary = useThemeStore(state => state.primary);
-  const source = useThemeStore(state => state.source);
-  const mode = useThemeStore(state => state.mode);
-  const backgroundStyle = useThemeStore(state => state.backgroundStyle);
-  const systemColorScheme = useColorScheme();
-
-  const resolvedScheme: 'dark' | 'light' =
-    mode === 'system'
-      ? systemColorScheme === 'light'
-        ? 'light'
-        : 'dark'
-      : mode;
-
-  const resolvedBackground = useMemo(
-    () => resolveThemeBackground(backgroundStyle, resolvedScheme),
-    [backgroundStyle, resolvedScheme],
-  );
-
-  const copperSeed = source === 'custom' && primary.toUpperCase() === DEFAULT_SEED;
-  const activeSeed = copperSeed ? COPPER : primary;
-
-  const palette = useMemo<MaterialColors>(() => {
-    const generatedPalette = getMaterialColors({
-      scheme: resolvedScheme,
-      ...(source === 'custom' ? {seedColor: activeSeed} : {}),
-    });
-    const minimalSurfaces = createMinimalSurfaceRoles(
-      resolvedScheme,
-      resolvedBackground.baseColor,
+const StableThemeBackdrop: ThemeBackdropComponent = React.memo(
+  function StableThemeBackdrop() {
+    const {ambientBackdrop, gradientColors} = useContext(
+      ThemeBackdropDataContext,
     );
-    const surfaces =
-      resolvedScheme === 'dark' && backgroundStyle === 'reva-dark'
-        ? {...minimalSurfaces, ...copperDark}
-        : minimalSurfaces;
-    if (source === 'custom' && (resolvedScheme === 'light' || copperSeed)) {
-      return {
-        ...generatedPalette,
-        ...createCoherentAccentRoles(activeSeed || COPPER, resolvedScheme),
-        ...(copperSeed && resolvedScheme === 'dark' ? {onPrimary: COPPER_INK} : {}),
-        ...surfaces,
-      };
+    if (ambientBackdrop) {
+      return <AmbientBackdrop backdrop={ambientBackdrop} />;
     }
-    return {
-      ...generatedPalette,
-      ...surfaces,
-    };
-  }, [activeSeed, backgroundStyle, copperSeed, resolvedBackground.baseColor, resolvedScheme, source]);
-
-  const hostTheme = useMemo(
-    () => ({
-      colorScheme: resolvedScheme,
-      ...(source === 'custom' ? {seedColor: activeSeed} : {}),
-    }),
-    [activeSeed, resolvedScheme, source],
-  );
-
-  const gradientColors = resolvedBackground.gradientColors;
-  const renderBackdrop = useCallback(() => {
     if (!gradientColors) {
       return null;
     }
@@ -87,7 +51,135 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
         style={StyleSheet.absoluteFill}
       />
     );
-  }, [gradientColors]);
+  },
+);
+
+const AmbientBackdropProvider = React.memo(function AmbientBackdropProvider({
+  backgroundStyle,
+  resolvedScheme,
+  effectiveAccentSeed,
+  gradientColors,
+  children,
+}: {
+  backgroundStyle: BackgroundPresetId;
+  resolvedScheme: ThemeScheme;
+  effectiveAccentSeed: string;
+  gradientColors: readonly [string, string, string] | null;
+  children: React.ReactNode;
+}) {
+  const artworkPalette = useAmbientArtworkStore(state =>
+    backgroundStyle === 'ambient-fluid' ? state.artworkPalette : null,
+  );
+
+  const ambientBackdrop = useMemo(
+    () =>
+      isAmbientBackground(backgroundStyle)
+        ? resolveAmbientBackdrop(
+            backgroundStyle,
+            resolvedScheme,
+            effectiveAccentSeed,
+            artworkPalette,
+          )
+        : null,
+    [artworkPalette, backgroundStyle, effectiveAccentSeed, resolvedScheme],
+  );
+
+  const backdropData = useMemo(
+    () => ({ambientBackdrop, gradientColors}),
+    [ambientBackdrop, gradientColors],
+  );
+
+  return (
+    <AmbientBackdropContext.Provider value={ambientBackdrop}>
+      <ThemeBackdropDataContext.Provider value={backdropData}>
+        <ThemeBackdropContext.Provider value={StableThemeBackdrop}>
+          {children}
+        </ThemeBackdropContext.Provider>
+      </ThemeBackdropDataContext.Provider>
+    </AmbientBackdropContext.Provider>
+  );
+});
+
+export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
+  const primary = useThemeStore(state => state.primary);
+  const source = useThemeStore(state => state.source);
+  const mode = useThemeStore(state => state.mode);
+  const backgroundStyle =
+    useThemeStore(state => state.backgroundStyle) ?? 'reva-dark';
+  const rawAmbientFluidMode = useThemeStore(state => state.ambientFluidMode);
+  const ambientFluidMode = resolveAmbientFluidMode(
+    rawAmbientFluidMode,
+    backgroundStyle,
+  );
+  const effectiveBackgroundStyle = resolveAppBackgroundStyle(
+    backgroundStyle,
+    ambientFluidMode,
+  );
+  const systemColorScheme = useColorScheme();
+
+  const resolvedScheme: 'dark' | 'light' =
+    mode === 'system'
+      ? systemColorScheme === 'light'
+        ? 'light'
+        : 'dark'
+      : mode;
+
+  const resolvedBackground = useMemo(
+    () => resolveThemeBackground(effectiveBackgroundStyle, resolvedScheme),
+    [effectiveBackgroundStyle, resolvedScheme],
+  );
+
+  const copperSeed = source === 'custom' && primary.toUpperCase() === DEFAULT_SEED;
+  const activeSeed = copperSeed ? COPPER : primary;
+  const generatedPalette = useMemo(
+    () =>
+      getMaterialColors({
+        scheme: resolvedScheme,
+        ...(source === 'custom' ? {seedColor: activeSeed} : {}),
+      }),
+    [activeSeed, resolvedScheme, source],
+  );
+
+  const effectiveAccentSeed =
+    source === 'custom' ? activeSeed : generatedPalette.primary;
+
+  const palette = useMemo<MaterialColors>(() => {
+    const basePalette =
+      source === 'custom' &&
+      (resolvedScheme === 'light' || copperSeed)
+        ? {
+            ...generatedPalette,
+            ...createCoherentAccentRoles(activeSeed || COPPER, resolvedScheme),
+            ...(copperSeed && resolvedScheme === 'dark' ? {onPrimary: COPPER_INK as `#${string}`} : {}),
+          }
+        : generatedPalette;
+
+    const minimalSurfaces = createMinimalSurfaceRoles(
+      resolvedScheme,
+      resolvedBackground.baseColor,
+    );
+    return {
+      ...basePalette,
+      ...minimalSurfaces,
+      ...(resolvedScheme === 'dark' && effectiveBackgroundStyle === 'reva-dark' ? copperDark : {}),
+    };
+  }, [
+    generatedPalette,
+    activeSeed,
+    copperSeed,
+    effectiveBackgroundStyle,
+    resolvedBackground.baseColor,
+    resolvedScheme,
+    source,
+  ]);
+
+  const hostTheme = useMemo(
+    () => ({
+      colorScheme: resolvedScheme,
+      ...(source === 'custom' ? {seedColor: activeSeed} : {}),
+    }),
+    [activeSeed, resolvedScheme, source],
+  );
 
   const style = useMemo(() => {
     const entries = M3_COLOR_ROLES.map(role => [
@@ -100,9 +192,15 @@ export const M3ThemeProvider = ({children}: {children: React.ReactNode}) => {
   return (
     <M3HostThemeContext.Provider value={hostTheme}>
       <M3PaletteContext.Provider value={palette}>
-        <ThemeBackdropContext.Provider value={renderBackdrop}>
-          <View style={[{flex: 1}, style]}>{children}</View>
-        </ThemeBackdropContext.Provider>
+        <View style={[{flex: 1}, style]}>
+          <AmbientBackdropProvider
+            backgroundStyle={effectiveBackgroundStyle}
+            resolvedScheme={resolvedScheme}
+            effectiveAccentSeed={effectiveAccentSeed}
+            gradientColors={resolvedBackground.gradientColors}>
+            {children}
+          </AmbientBackdropProvider>
+        </View>
       </M3PaletteContext.Provider>
     </M3HostThemeContext.Provider>
   );

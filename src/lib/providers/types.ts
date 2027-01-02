@@ -16,24 +16,17 @@ export interface PostPreview {
   headers?: Record<string, string>;
 }
 
-export interface ProviderExternalIds {
+export interface PostExternalIds {
   tmdb?: number;
   imdb?: string;
   anilist?: number;
   mal?: number;
 }
 
+/** Legacy Reva alias preserved for callers using the previous contract. */
+export type ProviderExternalIds = PostExternalIds;
+
 export interface Post {
-  id?: string;
-  type?: 'movie' | 'series';
-  year?: number;
-  rating?: number;
-  background?: string;
-  logo?: string;
-  description?: string;
-  genres?: string[];
-  isAnime?: boolean;
-  ids?: ProviderExternalIds;
   title: string;
   link: string;
   image: string;
@@ -46,6 +39,16 @@ export interface Post {
   previewVideo?: string;
   previewGif?: string;
   previewHeaders?: Record<string, string>;
+  id?: string;
+  type?: 'movie' | 'series';
+  year?: number;
+  rating?: number;
+  background?: string;
+  logo?: string;
+  description?: string;
+  genres?: string[];
+  isAnime?: boolean;
+  ids?: PostExternalIds;
 }
 
 export declare enum TextTrackType {
@@ -82,7 +85,45 @@ export interface StreamDrm {
   base64Certificate?: boolean;
 }
 
+/** Inclusive HTTP byte range (`bytes=start-end`). */
+export interface DownloadByteRange {
+  start: number;
+  end: number;
+}
+
+/** Clear, finite fragmented MP4 track, in playback order. Durations are seconds. */
+export interface DownloadTrack {
+  initUrl?: string;
+  initRange?: DownloadByteRange;
+  segments: {url: string; duration: number; range?: DownloadByteRange}[];
+}
+
+/** One compatible download combination. Keep id stable across signed URL refreshes. */
+export interface DownloadOption {
+  id: string;
+  quality?: string;
+  audio?: string;
+  /** Self-contained media playlist, master, or complete file. Defaults to Stream.link. */
+  link?: string;
+  type?: 'm3u8' | 'mp4' | 'mkv';
+  /** Select a variant in the master while retaining its default audio group. */
+  variantLink?: string;
+  /** Separate HLS audio playlist to mux with the video. */
+  audioLink?: string;
+  /** Provider-resolved DASH/CMAF tracks instead of a playlist. */
+  tracks?: {video: DownloadTrack; audio?: DownloadTrack};
+}
+
+export interface PlaybackChapter {
+  /** Time from the start of the video in seconds. */
+  start: number;
+  title: string;
+}
+
 export interface Stream {
+  chapters?: PlaybackChapter[];
+  /** Optional for downloads. Stream.link and type remain the legacy fallback. */
+  downloadOptions?: DownloadOption[];
   server: string;
   link: string;
   type: string;
@@ -102,6 +143,7 @@ export interface Info {
   logo?: string;
   poster?: string;
   synopsis: string;
+  isAnime?: boolean;
   imdbId?: string;
   tmdbId?: number | string;
   type: string;
@@ -116,6 +158,7 @@ export interface Info {
 }
 // getEpisodeLinks
 export interface EpisodeLink {
+  chapters?: PlaybackChapter[];
   seasonNumber?: number;
   episodeNumber?: number;
   id?: string;
@@ -148,21 +191,47 @@ export interface Link {
 }
 
 // catalog
-export interface CatalogFilterOption { label: string; value: string }
+export interface CatalogFilterOption {
+  label: string;
+  value: string;
+}
+
+export interface CatalogFilterConfig {
+  contentType?: boolean | ('all' | 'movie' | 'series')[];
+  genre?: CatalogFilterOption[];
+  year?: boolean;
+  season?: boolean;
+  language?: CatalogFilterOption[];
+  timePeriod?: ('day' | 'week' | 'month' | 'year' | 'all')[];
+  sortBy?: CatalogFilterOption[];
+}
+
+export interface CatalogCustomFilter {
+  key: string;
+  label: string;
+  type: 'select' | 'toggle';
+  options?: CatalogFilterOption[];
+  default?: string | boolean;
+}
+
 export interface Catalog {
-  hero?: boolean;
-  filters?: {
-    contentType?: boolean | ('all' | 'movie' | 'series')[];
-    genre?: CatalogFilterOption[];
-    year?: boolean;
-    season?: boolean;
-    language?: CatalogFilterOption[];
-    timePeriod?: ('day' | 'week' | 'month' | 'year' | 'all')[];
-    sortBy?: CatalogFilterOption[];
-  };
-  customFilters?: {key: string; label: string; type: 'select' | 'toggle'; options?: CatalogFilterOption[]; default?: string | boolean}[];
   title: string;
   filter: string;
+  hero?: boolean;
+  filters?: CatalogFilterConfig;
+  customFilters?: CatalogCustomFilter[];
+}
+
+export interface ProviderDetails {
+  title?: string;
+  background?: string;
+  poster?: string;
+  logo?: string;
+  description?: string;
+  genres?: string[];
+  rating?: number;
+  year?: number;
+  ids?: PostExternalIds;
 }
 
 export type CatalogList =
@@ -182,17 +251,20 @@ export interface ProviderType {
     signal,
     providerContext,
     isDownload,
+    onStream,
   }: {
     link: string;
     type: string;
     signal?: AbortSignal;
     providerContext: ProviderContext;
     isDownload?: boolean;
+    /** Optional early notification. Always return the full stream array. */
+    onStream?: (stream: Stream) => void;
   }) => Promise<Stream[]>;
   GetHomePosts: ({
-    filters,
     filter,
     page,
+    filters,
     providerValue,
     signal,
     providerContext,
@@ -204,6 +276,19 @@ export interface ProviderType {
     signal: AbortSignal;
     providerContext: ProviderContext;
   }) => Promise<Post[]>;
+  GetDetails?: ({
+    id,
+    link,
+    providerValue,
+    signal,
+    providerContext,
+  }: {
+    id?: string;
+    link?: string;
+    providerValue: string;
+    signal?: AbortSignal;
+    providerContext: ProviderContext;
+  }) => Promise<ProviderDetails | undefined>;
   GetEpisodeLinks?: ({
     url,
     providerContext,
@@ -362,6 +447,12 @@ export type ProviderContext = {
   kvStore: ProviderKvStore;
   /** Existing cookies for this source author and URL; does not open a browser. */
   getCookies?: (url: string) => Promise<Record<string, string>>;
+  /** Toasts are scoped to the calling provider. Older Vega versions may omit this API. */
+  toast?: {
+    show: (message: string, durationMs?: number) => Promise<number>;
+    update: (id: number, message: string, durationMs?: number) => Promise<boolean>;
+    dismiss: (id: number) => Promise<boolean>;
+  };
 };
 
 export type ISO639_1 =

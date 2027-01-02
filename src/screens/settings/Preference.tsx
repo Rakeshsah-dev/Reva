@@ -226,10 +226,10 @@ const Preferences = ({navigation}: any) => {
               onValueChange={setShowHeroLibraryButton}
             />
             <SettingsSwitchRow
-              title="Disable drawer"
-              description="Turn off the swipe-out provider drawer on Home"
-              value={disableDrawer}
-              onValueChange={setDisableDrawer}
+              title="Swipe to open drawer"
+              description="Swipe from the left edge on Home to open the provider drawer"
+              value={!disableDrawer}
+              onValueChange={enabled => setDisableDrawer(!enabled)}
             />
             <SettingsSwitchRow
               title="External downloader"
@@ -335,9 +335,10 @@ const Preferences = ({navigation}: any) => {
           </View>
           <TmdbApiKeyPreference draft={{inputKey: tmdbInputKey, setInputKey: setTmdbInputKey}} />
 
-          <DownloadLocationPreference primary={colors.primary} />
-
-          <DownloadConcurrencyPreference primary={colors.primary} />
+          <SettingsSection title="Downloads">
+            <DownloadLocationPreference primary={colors.primary} embedded />
+            <DownloadConcurrencyPreference primary={colors.primary} embedded />
+          </SettingsSection>
 
       </SettingsPage>
     </TVFocusGuide>

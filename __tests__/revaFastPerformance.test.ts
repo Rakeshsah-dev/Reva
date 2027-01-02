@@ -67,3 +67,24 @@ it('skips unavailable provider operations while preserving legacy providers', ()
   expect(supportsSearch({capabilities:['stream','catalog']})).toBe(false);
   expect(supportsBrowsing({capabilities:['catalog']})).toBe(false);
 });
+
+it('honours provider-level cache opt-out even for earlier cached search results', async () => {
+  const {syncCachePolicy} = require('../src/lib/providers/cachePolicy');
+  const signal = new AbortController().signal;
+  const search = jest.fn(async () => [post('cache-policy')]);
+  syncCachePolicy([]);
+  try {
+    await searchWithRecentResults(source, 'q', signal, search);
+    await searchWithRecentResults(source, 'q', signal, search);
+    expect(search).toHaveBeenCalledTimes(1);
+    syncCachePolicy([{value: source.value, disableCache: true}]);
+    await searchWithRecentResults(source, 'q', signal, search);
+    await searchWithRecentResults(source, 'q', signal, search);
+    expect(search).toHaveBeenCalledTimes(3);
+    syncCachePolicy([]);
+    await searchWithRecentResults({...source, disableCache: true}, 'q', signal, search);
+    expect(search).toHaveBeenCalledTimes(4);
+  } finally {
+    syncCachePolicy([]);
+  }
+});

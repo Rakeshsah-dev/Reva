@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {stripTypeScriptTypes} from 'node:module';
+import {createRequire, stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
+const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // Execute the real adapter code with only platform boundaries replaced.
 async function load(file, mocks = {}) {
   const context = vm.createContext({console, URL, AbortController, setTimeout, clearTimeout, Date, Map, Set, Error, Uint8Array, Buffer});
+  context.require = specifier => {
+    if (Object.hasOwn(mocks, specifier)) return mocks[specifier];
+    throw new Error(`Unmocked boundary: ${specifier}`);
+  };
   const modules = new Map();
   async function compile(name, supplied) {
     if (modules.has(name)) return modules.get(name);
@@ -157,14 +162,45 @@ test('Finalizing an iOS download preserves an existing same-named file',async()=
 test('Empty downloads cannot be finalized',async()=>{disk.set(destination.stagingPath,'');await assert.rejects(output.finalizeDownloadOutput(finish),/empty/);});
 test('HLS finalization uses native package size without Android SAF',async()=>{const result=await output.finalizeDownloadOutput({...finish,directFinalDocumentUri:'file:///library/offline.movpkg',nativeOutputSize:1024});assert.equal(result.size,1024);});
 test('Discarding a local offline package uses local deletion',async()=>{disk.set('/library/offline.movpkg',null);await output.discardDownloadDestination('job',{...destination,directFinalDocumentUri:'file:///library/offline.movpkg'});assert.equal(disk.has('/library/offline.movpkg'),false);});
+const installedPlayers = new Set(['vlc-x-callback://', 'infuse://', 'movento://']);
 let choice='vlc-x-callback', opened,shareCount=0;
-const external=await load('src/lib/externalApps.ios.ts',{'react-native':{Linking:{canOpenURL:async()=>true,openURL:async url=>{opened=url;}},Share:{share:async()=>{shareCount++;return {action:'shared'};},dismissedAction:'dismissed'},ActionSheetIOS:{showActionSheetWithOptions:(options,callback)=>callback(options.cancelButtonIndex)}},'./storage':{mainStorage:{getString:()=>choice},settingsStorage:{getBool:()=>true}},'../platform/iosFiles':{iosFiles:()=>({shareFile:async()=>{shareCount++;return true;}})}});
-test('External player receives the fully encoded video URL',async()=>{const url='https://example.test/movie?q=a&token=b#x';await external.openExternalApp('player',url,null);assert.equal(new URL(opened).searchParams.get('url'),url);});
+const external=await load('src/lib/externalApps.ios.ts',{'react-native':{Linking:{canOpenURL:async url=>installedPlayers.has(url),openURL:async url=>{opened=url;}},Share:{share:async()=>{shareCount++;return {action:'shared'};},dismissedAction:'dismissed'},ActionSheetIOS:{showActionSheetWithOptions:(options,callback)=>callback(options.cancelButtonIndex)}},'./storage':{mainStorage:{getString:()=>choice},settingsStorage:{getBool:()=>true}},'../platform/iosFiles':{iosFiles:()=>({shareFile:async()=>{shareCount++;return true;}})}});
+for (const [scheme, action] of [['vlc-x-callback', 'stream'], ['infuse', 'play'], ['movento', 'play']]) {
+  test(`${scheme} receives the fully encoded video URL`, async () => {
+    choice = scheme;
+    const url = 'https://example.test/a%20b?q=a+b&token=b#x';
+    await external.openExternalApp('player', url, null);
+    assert.equal(opened, `${scheme}://x-callback-url/${action}?url=${encodeURIComponent(url)}`);
+  });
+}
+test('Removing Movento hides it and prompts for a replacement', async () => {
+  choice = 'movento';
+  opened = undefined;
+  installedPlayers.delete('movento://');
+  try {
+    const apps = await external.listExternalApps('player');
+    assert.equal(apps.some(app => app.packageName === 'movento'), false);
+    assert.equal(await external.openExternalApp('player', 'https://example.test/video', null), false);
+    assert.equal(opened, undefined);
+  } finally {
+    installedPlayers.add('movento://');
+  }
+});
 test('Header-dependent streams fail explicitly instead of launching a broken external link',async()=>{await assert.rejects(external.openExternalApp('player','https://example.test/movie',null,{Cookie:'session=secret'}),/request headers/);});
 test('External-app cancellation returns false and does not open anything',async()=>{choice='ask';opened=undefined;assert.equal(await external.openExternalApp('player','https://example.test/movie',null),false);assert.equal(opened,undefined);});
 test('Local video export opens the native share sheet',async()=>{await external.openExternalApp('player','file:///documents/a.mp4',null);assert.equal(shareCount,1);});
 const manifest=revision=>({schemaVersion:1,deviceId:'phone',revision,generatedAt:revision,downloads:{},history:{},watchlist:{},tombstones:{}});
-const sync=await load('src/lib/sync/mobileManifestStorage.ios.ts',{'@dr.pogodin/react-native-fs':fs,'../../platform/iosFiles':{iosFiles:()=>({writeText:fs.writeFile,restoreAccess:async path=>path.replace('/old','/documents')}),ensureIOSDownloadPath:async path=>path.replace('/old','/documents')},'../storage':{settingsStorage:{isSyncEnabled:()=>true}}});
+const sync=await load('src/lib/sync/mobileManifestStorage.ios.ts',{
+  '@dr.pogodin/react-native-fs':fs,
+  '@msgpack/msgpack':require('@msgpack/msgpack'),
+  'base64-js':require('base64-js'),
+  'expo-sqlite':require('../../__tests__/fixtures/nodeSqliteAdapter.cjs'),
+  '../../platform/iosFiles':{
+    iosFiles:()=>({writeSnapshot:fs.writeFile}),
+    ensureIOSDownloadPath:async path=>path.replace('/old','/documents'),
+  },
+  '../storage':{settingsStorage:{isSyncEnabled:()=>true}},
+});
 const syncLocation={type:'path',path:'/old/Downloads'};
 test('Folder sync restores its bookmark and rewrites one device manifest',async()=>{disk.clear();disk.set('/documents/Downloads',null);for(let i=1;i<=3;i++)assert.equal(await sync.writeMobileSyncManifest(syncLocation,manifest(i)),true);const data=await sync.readMobileSyncManifests(syncLocation);assert.equal(data.length,1);assert.equal(data[0].revision,3);assert.equal([...disk.keys()].filter(k=>k.endsWith('.pending')).length,0);});
 test('Sync ownership conflicts preserve the previous device manifest',async()=>{assert.equal(await sync.writeMobileSyncManifest(syncLocation,manifest(9),()=>false),false);assert.equal((await sync.readMobileSyncManifests(syncLocation))[0].revision,3);});

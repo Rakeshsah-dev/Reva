@@ -31,6 +31,7 @@ const setup = () => {
   const switchServer = jest.fn(() => false);
   const context = {
     console: {log: jest.fn()}, Date,
+    offlineOnly: false,
     Platform: {OS: 'android'},
     Toast: {show: jest.fn(), SHORT: 0, LONG: 1},
     ToastAndroid: {show: jest.fn(), SHORT: 0},

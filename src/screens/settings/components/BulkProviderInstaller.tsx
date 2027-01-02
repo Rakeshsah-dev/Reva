@@ -33,8 +33,13 @@ export default function BulkProviderInstaller({source, available, installed, onC
   const count = selected.filter(v => choiceSet.has(v)).length;
   const all = choices.length > 0 && count === choices.length;
   const close = () => { if (runningRef.current) stopRef.current = true; else onClose(); };
+  const currentSource = () => {
+    const selected = extensionStorage.getSelectedProviderSources?.();
+    return selected === undefined ? extensionStorage.getProviderSource() :
+      selected.find(s => sameBulkSource(source, s));
+  };
   const start = async (keys: string[]) => {
-    if (runningRef.current || !sameBulkSource(source, extensionStorage.getProviderSource())) return;
+    if (runningRef.current || !sameBulkSource(source, currentSource())) return;
     const targets = choices.filter(p => keys.includes(p.value));
     if (!targets.length) return;
     runningRef.current = true; stopRef.current = false; setRunning(true); setTotal(targets.length);
@@ -42,10 +47,10 @@ export default function BulkProviderInstaller({source, available, installed, onC
     try {
       const result = await runBulkInstall(targets, value =>
         bulkInstallCandidates(extensionStorage.getAvailableProviders(source.author), extensionStorage.getInstalledProviders(),
-          extensionStorage.getProviderSource(), useNavigationPreferencesStore.getState().hideAdultProviders)
+          currentSource(), useNavigationPreferencesStore.getState().hideAdultProviders)
           .find(p => p.value === value),
         p => extensionManager.installProvider(p),
-        () => !stopRef.current && sameBulkSource(source, extensionStorage.getProviderSource()),
+        () => !stopRef.current && sameBulkSource(source, currentSource()),
         (next, active) => { if (mounted.current) { setReport(next); setCurrent(active); } });
       if (mounted.current) {
         setReport(result);

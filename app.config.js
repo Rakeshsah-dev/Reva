@@ -1,6 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const {version: appVersion} = require('./package.json');
+const {
+  PLAYSTORE_BLOCKED_PERMISSIONS,
+  UNIVERSAL_BLOCKED_PERMISSIONS,
+  resolveDistributionChannel,
+} = require('./plugins/distributionChannel');
 
 const androidGoogleServicesFile = './google-services.json';
 const iosGoogleServicesFile = './GoogleService-Info.plist';
@@ -12,21 +17,25 @@ const hasIosGooglePlist = fs.existsSync(
 );
 const tmdbApiKey =
   process.env.TMDB_API_KEY || process.env.EXPO_PUBLIC_TMDB_API_KEY || '';
+const traktClientId =
+  process.env.TRAKT_CLIENT_ID || process.env.EXPO_PUBLIC_TRAKT_CLIENT_ID || '';
 const proxyApiUrl =
   process.env.PROXY_API_URL ||
   process.env.EXPO_PUBLIC_PROXY_API_URL ||
   process.env.META_PROXY_URL ||
   '';
 
-const upstreamConfig = () => {
-  const IS_PLAYSTORE = process.env.APP_VARIANT === 'playstore';
+module.exports = () => {
+  const {isPlayStore: IS_PLAYSTORE, channel: DISTRIBUTION_CHANNEL} =
+    resolveDistributionChannel();
   const IS_TV = process.env.EXPO_TV === '1' || process.env.APP_VARIANT === 'tv';
-  const HAS_FIREBASE =
-    !IS_PLAYSTORE && (hasAndroidGoogleServices || hasIosGooglePlist);
+  const HAS_FIREBASE = false; // Reva does not enable upstream Firebase.
   const PACKAGE_NAME = 'com.rakesh.reva';
   const APP_SCHEME = 'reva';
   const plugins = [
     './plugins/with-custom-native-modules.js',
+    './plugins/with-android-auto.js',
+    './plugins/with-distribution-channel.js',
     './plugins/with-ios-port.js',
       [
         'expo-camera',
@@ -121,16 +130,10 @@ const upstreamConfig = () => {
             debug: {minifyEnabled: false, debuggable: true},
           },
         },
-        ios: {deploymentTarget: '26.0', ...(hasIosGooglePlist ? {useFrameworks: 'static'} : {})},
+        ios: {deploymentTarget: '26.0', ...(HAS_FIREBASE && hasIosGooglePlist ? {useFrameworks: 'static'} : {})},
       },
     ],
 
-    [
-      'expo-dev-client',
-      {
-        launchMode: 'most-recent',
-      },
-    ],
     'expo-font',
     'expo-status-bar',
     ...(IS_TV
@@ -147,42 +150,27 @@ const upstreamConfig = () => {
   ];
   return {
     expo: {
-      name: 'Vega',
-      scheme: [APP_SCHEME, 'vega-cast', 'vega'],
-      displayName: 'Vega',
+      name: 'Reva by Rakesh',
+      scheme: [APP_SCHEME, 'vega-cast'],
+      displayName: 'Reva by Rakesh',
       jsEngine: 'hermes',
       newArchEnabled: true,
       autolinking: {exclude: ['expo-splash-screen']},
       plugins,
-      slug: 'vega',
-      version: process.env.VEGA_NIGHTLY_DATE
-        ? `${appVersion}-nightly.${process.env.VEGA_NIGHTLY_DATE}`
-        : appVersion,
-      runtimeVersion: '5.6.1-native.1',
-      updates: {
-        enabled: true,
-        url: process.env.EXPO_PUBLIC_OTA_URL || 'https://ota.vega-app.in/api/ota/manifest',
-        checkAutomatically: 'NEVER',
-        fallbackToCacheTimeout: 0,
-        codeSigningCertificate: './certs/ota-public.pem',
-        codeSigningMetadata: {
-          keyid: 'vega-ota-main',
-          alg: 'rsa-v1_5-sha256',
-        },
-        requestHeaders: {
-          'expo-channel-name': 'stable',
-        },
-      },
+      slug: 'reva',
+      icon: './assets/reva/icon.png',
+      version: appVersion,
+      updates: {enabled: false},
       userInterfaceStyle: 'automatic',
       experiments: {
         reactCompiler: true,
       },
       android: {
-        ...(!IS_PLAYSTORE && hasAndroidGoogleServices
+        ...(HAS_FIREBASE && hasAndroidGoogleServices
           ? {googleServicesFile: androidGoogleServicesFile}
           : {}),
         package: PACKAGE_NAME,
-        versionCode: 238,
+        versionCode: 239,
         permissions: [
           'FOREGROUND_SERVICE',
           'FOREGROUND_SERVICE_DATA_SYNC',
@@ -191,27 +179,19 @@ const upstreamConfig = () => {
           'ACCESS_WIFI_STATE',
           'CHANGE_WIFI_MULTICAST_STATE',
           'INTERNET',
-          'WRITE_SETTINGS',
           'WAKE_LOCK',
           'POST_NOTIFICATIONS',
-          ...(!IS_PLAYSTORE ? ['REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'] : []),
+          ...(!IS_PLAYSTORE
+            ? ['WRITE_SETTINGS', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']
+            : ['com.android.vending.BILLING']),
         ],
         blockedPermissions: [
-          // Casting uses WebRTC data channels, not microphone capture.
-          'android.permission.RECORD_AUDIO',
+          ...UNIVERSAL_BLOCKED_PERMISSIONS,
           'android.permission.SYSTEM_ALERT_WINDOW',
           'android.permission.ACCESS_ADSERVICES_AD_ID',
           'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
           'com.google.android.gms.permission.AD_ID',
-          'android.permission.MANAGE_EXTERNAL_STORAGE',
-          'android.permission.READ_EXTERNAL_STORAGE',
-          'android.permission.READ_MEDIA_VIDEO',
-          'android.permission.WRITE_EXTERNAL_STORAGE',
-          ...(IS_PLAYSTORE
-            ? [
-                'android.permission.REQUEST_INSTALL_PACKAGES',
-              ]
-            : []),
+          ...(IS_PLAYSTORE ? PLAYSTORE_BLOCKED_PERMISSIONS : []),
         ],
         queries: [
           {action: 'VIEW', data: {scheme: 'http'}},
@@ -220,18 +200,18 @@ const upstreamConfig = () => {
         ],
         allowBackup: true,
         adaptiveIcon: {
-          foregroundImage: './assets/adaptive_icon.png',
+          foregroundImage: './assets/reva/adaptive-icon.png',
           backgroundColor: '#000000',
         },
         launchMode: 'singleTask',
         supportsPictureInPicture: true,
       },
       ios: {
-        bundleIdentifier: process.env.IOS_BUNDLE_IDENTIFIER || 'org.vega.ios',
+        bundleIdentifier: 'com.rakesh.reva',
         buildNumber: process.env.IOS_BUILD_NUMBER || '1',
         supportsTablet: true,
         icon: './assets/ios/icon.png',
-        ...(!IS_PLAYSTORE && hasIosGooglePlist
+        ...(HAS_FIREBASE && hasIosGooglePlist
           ? {googleServicesFile: iosGoogleServicesFile}
           : {}),
       },
@@ -252,32 +232,17 @@ const upstreamConfig = () => {
         },
         hasFirebase: HAS_FIREBASE,
         isPlayStore: IS_PLAYSTORE,
-        startupNoticeBuild: IS_PLAYSTORE
-          ? 'playstore'
-          : process.env.GITHUB_ACTIONS === 'true' ? 'github' : 'standalone',
+        distributionChannel: DISTRIBUTION_CHANNEL,
+        startupNoticeBuild: DISTRIBUTION_CHANNEL,
         isTV: IS_TV,
         tmdbApiKey,
+        malClientId: process.env.MAL_CLIENT_ID,
+        anilistClientId: process.env.ANILIST_CLIENT_ID,
+        traktClientId,
         proxyApiUrl,
         buildCommitSha: process.env.GITHUB_SHA || '',
+        correspondingSourceUrl: 'https://github.com/Rakeshsah-dev/Reva/tree/' + (/^[a-f0-9]{40}$/i.test(process.env.GITHUB_SHA || '') ? process.env.GITHUB_SHA : 'reva-upstream-587'),
       },
     },
   };
-};
-
-// Reva standalone baseline: do not attach an EAS project or remote OTA.
-module.exports = () => {
-  const {expo} = upstreamConfig();
-  expo.name = 'Reva by Rakesh';
-  expo.displayName = 'Reva by Rakesh';
-  expo.slug = 'reva';
-  expo.icon = './assets/reva/icon.png';
-  expo.updates = {enabled: false};
-  delete expo.runtimeVersion;
-  delete expo.extra.eas;
-  expo.scheme = ['reva', 'vega-cast']; // temporary legacy receiver protocol compatibility
-  expo.plugins = expo.plugins.filter(p => (Array.isArray(p) ? p[0] : p) !== 'expo-dev-client');
-  expo.android.package = 'com.rakesh.reva';
-  expo.android.adaptiveIcon = {foregroundImage: './assets/reva/adaptive-icon.png', backgroundColor: '#000000'};
-  expo.ios.bundleIdentifier = 'com.rakesh.reva';
-  return {expo};
 };

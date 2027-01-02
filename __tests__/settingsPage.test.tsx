@@ -30,9 +30,11 @@ it.each([
   'Bottom bar style',
   'Hide bottom bar on subpages',
   'Tab bar labels',
-  'Hide downloads tab',
+  'Navigation tabs',
   'Home source button',
   'Continue watching',
+  'Show hero',
+  'Show search',
 ])('routes the %s search result to Appearance', label => {
   expect(searchSettings(label, {isTV: false, isPlayStore: false})).toContainEqual(
     expect.objectContaining({label, page: 'Appearance', route: 'Appearance'}),
@@ -49,6 +51,18 @@ it('finds the Copper bar option by its previous Android wording while retaining 
     .toContainEqual(expect.objectContaining({label: 'Hide bottom bar on subpages'}));
   expect(searchSettings('Hide glass bar on subpages', {isTV: false, isPlayStore: false, isIOS: true}))
     .toContainEqual(expect.objectContaining({label: 'Hide glass bar on subpages'}));
+});
+
+it('finds Navigation tabs when searching for hide downloads', () => {
+  expect(
+    searchSettings('hide downloads', {isTV: false, isPlayStore: false}),
+  ).toContainEqual(
+    expect.objectContaining({
+      label: 'Navigation tabs',
+      page: 'Appearance',
+      route: 'Appearance',
+    }),
+  );
 });
 
 it.each(['Bottom bar style', 'Hide bottom bar on subpages'])(

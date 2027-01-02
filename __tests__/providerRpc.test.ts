@@ -1,4 +1,27 @@
 import {beforeEach, describe, expect, it, jest} from '@jest/globals';
+import {attachToastHost, dismissProviderToastForToken, type ToastNotice} from '../src/platform/toastChannel';
+
+it('routes toast actions to the host and enforces ownership and cancellation', async () => {
+  let notice: ToastNotice | null = null;
+  const detach = attachToastHost(value => {notice = value;}, false);
+  const toast = (args: object, provider = 'demo') =>
+    handleProviderRpc(provider, 'author', 'toast', args, undefined, undefined, 'test-invocation');
+  try {
+    const id = await toast({action: 'show', message: 'Wait 2s'});
+    expect(notice).toMatchObject({id, message: 'demo · Wait 2s'});
+    await expect(toast({action: 'update', id, message: 'Wait 1s'})).resolves.toBe(true);
+    expect(notice).toMatchObject({id, message: 'demo · Wait 1s'});
+    await expect(toast({action: 'dismiss', id}, 'other')).resolves.toBe(false);
+    await expect(toast({action: 'dismiss', id})).resolves.toBe(true);
+    await expect(toast({action: 'update', id, message: 'Late'})).resolves.toBe(false);
+    await toast({action: 'show', message: 'Wait again'});
+    dismissProviderToastForToken('test-invocation');
+    expect(notice).toBeNull();
+  } finally {
+    dismissProviderToastForToken('test-invocation');
+    detach();
+  }
+});
 
 jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: {
@@ -22,34 +45,39 @@ jest.mock('../src/lib/sandbox/providerFetch', () => ({
   providerFetch: jest.fn(),
 }));
 
-const mockStorageMap = new Map<string, string>();
+jest.mock('react-native-mmkv-storage', () => {
+  const mockStorageMap = new Map<string, string>();
+  return {
+    mockStorageMap,
+    MMKVLoader: class {
+      private instanceId = 'default';
 
-jest.mock('react-native-mmkv-storage', () => ({
-  MMKVLoader: class {
-    private instanceId = 'default';
+      withInstanceID(instanceId: string) {
+        this.instanceId = instanceId;
+        return this;
+      }
 
-    withInstanceID(instanceId: string) {
-      this.instanceId = instanceId;
-      return this;
-    }
-
-    initialize() {
-      return {
-        clearStore: () => mockStorageMap.clear(),
-        getString: (key: string) => mockStorageMap.get(key),
-        setString: (key: string, value: string) => mockStorageMap.set(key, value),
-        removeItem: (key: string) => mockStorageMap.delete(key),
-        getBool: jest.fn(),
-        getInt: jest.fn(),
-        setBool: jest.fn(),
-        setInt: jest.fn(),
-        indexer: {
-          getKeys: async () => Array.from(mockStorageMap.keys()),
-        },
-      };
-    }
-  },
-}));
+      initialize() {
+        return {
+          clearStore: () => mockStorageMap.clear(),
+          getString: (key: string) => mockStorageMap.get(key),
+          setString: (key: string, value: string) => mockStorageMap.set(key, value),
+          removeItem: (key: string) => mockStorageMap.delete(key),
+          getBool: jest.fn(),
+          getInt: jest.fn(),
+          setBool: jest.fn(),
+          setInt: jest.fn(),
+          indexer: {
+            getKeys: async () => Array.from(mockStorageMap.keys()),
+          },
+        };
+      }
+    },
+  };
+});
+const {mockStorageMap} = jest.requireMock('react-native-mmkv-storage') as {
+  mockStorageMap: Map<string, string>;
+};
 
 import {handleProviderRpc} from '../src/lib/sandbox/providerRpc';
 import {openWebView} from '../src/lib/services/wafResolver';

@@ -1,11 +1,18 @@
+import {parseLinkIdentity} from '../utils/providerLinks';
 import {ProviderVersionMismatchError, validateProviderModuleVersion, validateProviderModuleSet} from './providerVersion';
 import {
   isLocalFileSourceUrl,
   readLocalBundledManifest,
   readLocalBundledModules,
 } from './localProviderBundle';
+import {isManifestProvider} from '../providers/compatibility';
+import {parseManifestPayload} from '../providers/providerSources';
+import {
+  getRequiredProviderModuleFiles,
+  normalizeProviderCapabilities,
+  type ProviderCapability,
+} from '../providers/capabilities';
 import axios from 'axios';
-import {isManifestProvider, manifestEntries, moduleNames, readCapabilities, requiredModules, type ProviderCapability} from '../providers/compatibility';
 import {
   extensionStorage,
   ProviderExtension,
@@ -212,7 +219,9 @@ export class ExtensionManager {
           : authHeaders,
       });
 
-      const providers: ProviderExtension[] = manifestEntries(response.data)
+      const {items, name: manifestName} = parseManifestPayload(response.data);
+
+      const providers: ProviderExtension[] = items
         .filter(isManifestProvider)
         // A path that leaves the source folder is unsafe; skip that entry.
         .filter(
@@ -221,20 +230,32 @@ export class ExtensionManager {
             item.path === '' ||
             isValidProviderPath(item.path),
         )
-        .map((item: any) => ({
-          value: item.value,
-          display_name: item.display_name,
-          disabled: item.disabled || false,
-          adult: item.adult === true,
-          ...(readCapabilities(item.capabilities) ? {capabilities: readCapabilities(item.capabilities)} : {}),
-          source: {author: activeSource.author, url: activeSource.url},
-          version: item.version,
-          icon: item.icon || '',
-          type: item.type || 'global',
-          hasSettings: Boolean(item.hasSettings),
-          ...(item.path ? {path: item.path} : {}),
-          installed: false,
-        }));
+        .map((item: any) => {
+          const capabilities = normalizeProviderCapabilities(item.capabilities);
+          return {
+            value: item.value,
+            display_name: item.display_name,
+            disabled: item.disabled || false,
+            adult: item.adult === true,
+            ...(item.disableCache === true ? {disableCache: true} : {}),
+            ...(capabilities ? {capabilities} : {}),
+            linkIdentity: parseLinkIdentity(item.linkIdentity),
+            source: {author: activeSource.author, url: activeSource.url},
+            version: item.version,
+            icon: item.icon || '',
+            type: item.type || 'global',
+            hasSettings: Boolean(item.hasSettings),
+            ...(item.path ? {path: item.path} : {}),
+            installed: false,
+          };
+        });
+
+      if (!this.testMode) {
+        extensionStorage.setProviderSourceName?.(
+          activeSource.author,
+          manifestName,
+        );
+      }
 
       // Cache the manifest
       extensionStorage.setManifestCache(providers, activeSource.author);
@@ -288,8 +309,8 @@ export class ExtensionManager {
         );
       }
 
-      const requiredFiles = requiredModules(capabilities);
-      const allFiles = moduleNames;
+      const allFiles = ['posts', 'meta', 'stream', 'catalog', 'episodes', 'settings'];
+      const requiredFiles = getRequiredProviderModuleFiles(capabilities);
       const filesUrl = getProviderFilesUrl(sourceUrl, providerValue, path);
 
       const modules: Record<string, string> = {};
@@ -384,8 +405,8 @@ export class ExtensionManager {
   ): Promise<ProviderModule> {
     try {
       const url = `${this.baseUrlTestMode}/dist/${providerValue}/`;
-      const requiredFiles = requiredModules(capabilities);
-      const allFiles = moduleNames;
+      const allFiles = ['posts', 'meta', 'stream', 'catalog', 'episodes', 'settings'];
+      const requiredFiles = getRequiredProviderModuleFiles(capabilities);
       const modules: Record<string, string> = {};
       const downloadPromises = allFiles.map(async fileName => {
         try {
@@ -419,7 +440,7 @@ export class ExtensionManager {
 
       await Promise.all(downloadPromises);
 
-      if (requiredFiles.some(file => !modules[file])) {
+      if (!modules.posts && !modules.catalog) {
         throw new Error(`No data received for ${providerValue}`);
       }
 
@@ -569,11 +590,19 @@ export class ExtensionManager {
    * Check if provider needs update
    */
   checkForUpdates(author?: string): ProviderExtension[] {
-    const activeAuthor = author || this.getActiveSource()?.author;
-    if (!activeAuthor) {
-      return [];
+    if (author) {
+      return extensionStorage.getProvidersNeedingUpdate(author);
     }
-    return extensionStorage.getProvidersNeedingUpdate(activeAuthor);
+    const selected = extensionStorage.getSelectedProviderSources?.();
+    if (selected !== undefined) {
+      return selected.flatMap(source =>
+        extensionStorage.getProvidersNeedingUpdate(source.author),
+      );
+    }
+    const activeAuthor = this.getActiveSource()?.author;
+    return activeAuthor
+      ? extensionStorage.getProvidersNeedingUpdate(activeAuthor)
+      : [];
   }
 
   /**
@@ -584,27 +613,43 @@ export class ExtensionManager {
       this.migrateLegacyCustomProviderSource();
 
       // Load providers from cache
-      const source = this.getActiveSource();
+      const selectedSources =
+        extensionStorage.getSelectedProviderSources?.() ??
+        (() => {
+          const fallback = this.getActiveSource();
+          return fallback ? [fallback] : [];
+        })();
       const installed = extensionStorage.getInstalledProviders();
-      const available = source
-        ? extensionStorage.getAvailableProviders(source.author)
-        : [];
+      const availableCount = selectedSources.reduce(
+        (total, source) =>
+          total + extensionStorage.getAvailableProviders(source.author).length,
+        0,
+      );
 
       console.log(`Loaded ${installed.length} installed providers`);
-      console.log(`Loaded ${available.length} available providers`);
+      console.log(`Loaded ${availableCount} available providers`);
 
-      if (!source) {
+      if (selectedSources.length === 0) {
         console.log('No provider source configured yet');
         return;
       }
 
-      // Try to fetch latest manifest if cache is expired
-      if (refreshManifest && extensionStorage.isManifestCacheExpired(source.author)) {
-        try {
-          await this.fetchManifest(source, false);
-        } catch (error) {
-          console.warn('Failed to refresh manifest on startup:', error);
-        }
+      if (!refreshManifest) return;
+      const expiredSources = selectedSources.filter(source =>
+        extensionStorage.isManifestCacheExpired(source.author),
+      );
+      if (expiredSources.length > 0) {
+        const results = await Promise.allSettled(
+          expiredSources.map(source => this.fetchManifest(source, false)),
+        );
+        results.forEach(result => {
+          if (result.status === 'rejected') {
+            console.warn(
+              'Failed to refresh manifest on startup:',
+              result.reason,
+            );
+          }
+        });
       }
     } catch (error) {
       console.error('Failed to initialize extension system:', error);

@@ -263,6 +263,13 @@ const providerContext = Object.freeze({
     rpc('openWebView', {url, options}),
   getCookies: (url: string) =>
     rpc<Record<string, string>>('getCookies', {url}),
+  toast: Object.freeze({
+    show: (message: string, durationMs?: number) =>
+      rpc<number>('toast', {action: 'show', message, durationMs}),
+    update: (id: number, message: string, durationMs?: number) =>
+      rpc<boolean>('toast', {action: 'update', id, message, durationMs}),
+    dismiss: (id: number) => rpc<boolean>('toast', {action: 'dismiss', id}),
+  }),
   kvStore,
 });
 
@@ -353,11 +360,19 @@ const executeProvider = async (
 
   const moduleExports = module.exports as Record<string, unknown>;
   if (!exportName) {
+    const handlerExports = new Set([
+      'getPosts',
+      'getSearchPosts',
+      'getDetails',
+      'getMetaData',
+      'getMeta',
+      'getStream',
+      'getEpisodeLinks',
+      'onSettingsAction',
+    ]);
     const resolvedExports: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(moduleExports)) {
-      // Metadata discovery must not invoke operations requiring a title or query.
-      if (typeof value === 'function' && /^(getPosts|getSearchPosts|getDetails|getMeta|getMetaData|getStream|getEpisodeLinks|onSettingsAction)$/.test(key)) continue;
-      if (typeof value === 'function') {
+      if (typeof value === 'function' && !handlerExports.has(key)) {
         try {
           resolvedExports[key] = await value({
             ...args,
@@ -424,6 +439,20 @@ addMessageListener('message', async (event: {data: HostMessage}) => {
 
   try {
     const {commonHeaders = {}, ...providerArgs} = message.args ?? {};
+    if (message.exportName === 'getStream' && message.streamUpdates) {
+      let emitted = 0;
+      providerArgs.onStream = (stream: unknown) => {
+        if (emitted >= 128) return;
+        try {
+          const serialized = JSON.stringify(stream);
+          if (!serialized || serialized.length > 128_000) return;
+          emitted++;
+          sendMessage({type: 'stream-chunk', token: message.token, stream: JSON.parse(serialized)});
+        } catch {
+          // The provider can still return its final result.
+        }
+      };
+    }
     const result = await executeProvider(
       message.moduleCode,
       message.exportName,

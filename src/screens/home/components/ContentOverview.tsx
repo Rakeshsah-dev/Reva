@@ -7,6 +7,8 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {Image, Linking, StyleSheet, View, findNodeHandle, useWindowDimensions} from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import {useM3Colors} from '../../../theme/M3PaletteContext';
+import type {ResolvedAmbientBackdrop} from '../../../theme/ambientPalette';
+import {AmbientHeroScrim} from '../../../theme/AmbientBackdrop';
 import SkeletonLoader from '../../../components/Skeleton';
 import AppText from '../../../components/ui/Text';
 import SynopsisText from './SynopsisText';
@@ -33,7 +35,7 @@ export const shouldShowSearchInOverview = ({
 };
 
 interface ContentOverviewProps {
-  backgroundImage?: string;
+  ambientBackdrop?: ResolvedAmbientBackdrop | null;
   /** Sharp artwork fitted at its original ratio over the blurred backdrop. */
   headerPoster?: string;
   headerPosterAspectRatio?: number;
@@ -43,6 +45,9 @@ interface ContentOverviewProps {
   isLoading: boolean;
   logo?: string;
   onBack: () => void;
+  onTrack?: () => void;
+  trackingLabel?: string;
+  isTracked?: boolean;
   onFollowShow?: () => void;
   onOpenMenu?: () => void;
   backButtonRef?: React.RefObject<View | null>;
@@ -71,7 +76,7 @@ const HeaderIconButton = ({
   onPress,
   focusRef,
   onLayout,
-  preferredFocus = true,
+  preferredFocus = false,
 }: {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   label: string;
@@ -80,7 +85,6 @@ const HeaderIconButton = ({
   onLayout?: () => void;
   preferredFocus?: boolean;
 }) => {
-  const colors = useM3Colors();
 
   return (
     <TVFocusable
@@ -116,17 +120,20 @@ const InfoAction = ({
   label,
   onPress,
   focusRef,
+  preferredFocus = false,
 }: {
   icon: React.ComponentProps<typeof MaterialCommunityIcons>['name'];
   label: string;
   onPress: () => void;
   focusRef?: React.RefObject<View | null>;
+  preferredFocus?: boolean;
 }) => {
   const colors = useM3Colors();
 
   return (
     <TVFocusable
       ref={focusRef}
+      hasTVPreferredFocus={isTV && preferredFocus}
       onFocus={() => {
         if (isTV && focusRef?.current) {
           const handle = findNodeHandle(focusRef.current);
@@ -185,6 +192,7 @@ const DetailFact = ({index, label, value}: {index: number; label: string; value:
 };
 
 const ContentOverview = ({
+  ambientBackdrop,
   headerPoster,
   headerPosterAspectRatio,
   genres,
@@ -193,6 +201,9 @@ const ContentOverview = ({
   isLoading,
   logo,
   onBack,
+  onTrack,
+  trackingLabel,
+  isTracked = false,
   onFollowShow,
   onOpenMenu,
   backButtonRef,
@@ -215,7 +226,7 @@ const ContentOverview = ({
   year,
 }: ContentOverviewProps) => {
   const insets = useSafeAreaInsets();
-  const {width: screenWidth} = useWindowDimensions();
+  const {width: screenWidth, height: viewportHeight} = useWindowDimensions();
   const artworkTop = (isTV ? 42 : insets.top + 12) + 8;
   const artworkSize = fitArtworkSize(headerPosterAspectRatio ?? 2 / 3, screenWidth - 48, COPPER_DETAILS_ARTWORK_HEIGHT - artworkTop - 20);
   const colors = useM3Colors();
@@ -250,17 +261,25 @@ const ContentOverview = ({
           overflow: 'hidden',
           width: '100%',
         }}>
-        <LinearGradient
-          colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.1)', colors.background]}
-          locations={[0, 0.58, 1]}
-          style={{
-            height: COPPER_DETAILS_ARTWORK_HEIGHT,
-            left: 0,
-            position: 'absolute',
-            right: 0,
-            top: 0,
-          }}
-        />
+        {ambientBackdrop ? (
+          <AmbientHeroScrim
+            backdrop={ambientBackdrop}
+            heroHeight={COPPER_DETAILS_ARTWORK_HEIGHT}
+            viewportHeight={viewportHeight}
+          />
+        ) : (
+          <LinearGradient
+            colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.1)', colors.background]}
+            locations={[0, 0.58, 1]}
+            style={{
+              height: COPPER_DETAILS_ARTWORK_HEIGHT,
+              left: 0,
+              position: 'absolute',
+              right: 0,
+              top: 0,
+            }}
+          />
+        )}
 
         {headerPoster ? (
           <View
@@ -315,7 +334,7 @@ const ContentOverview = ({
         </View>
       </View>
 
-      <View style={{backgroundColor: colors.background, paddingHorizontal: 20}}>
+      <View style={{backgroundColor: ambientBackdrop ? 'transparent' : colors.background, paddingHorizontal: 20}}>
         <View style={{flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4, marginBottom: 8}}>
           <View style={{height: 2, width: 22, backgroundColor: colors.primary}} />
           <AppText role="labelSmallEmphasized" style={{color: colors.onSurfaceVariant, letterSpacing: 2}}>
@@ -385,36 +404,65 @@ const ContentOverview = ({
             gap: 8,
             marginTop: 18,
           }}>
+          {onTrack && <InfoAction icon={isTracked ? 'check-circle' : 'chart-timeline-variant'} label={trackingLabel || 'Track'} onPress={onTrack}/>}
           {onFollowShow ? (
             <InfoAction
               icon={isFollowing ? 'bell-ring' : 'bell-plus-outline'}
               label={isFollowing ? 'Following' : 'Follow'}
+              preferredFocus={true}
               onPress={onFollowShow}
             />
           ) : null}
           {showSearchInline && onSearchTitle ? (
-            <InfoAction icon="magnify" label="Search" onPress={onSearchTitle} />
+            <InfoAction
+              icon="magnify"
+              label="Search"
+              preferredFocus={!onFollowShow}
+              onPress={onSearchTitle}
+            />
           ) : null}
           {onOpenWeb ? (
-            <InfoAction icon="web" label="Web" onPress={onOpenWeb} />
+            <InfoAction
+              icon="web"
+              label="Web"
+              preferredFocus={!onFollowShow && !(showSearchInline && onSearchTitle)}
+              onPress={onOpenWeb}
+            />
           ) : null}
           {onOpenStory ? (
             <InfoAction
               icon="book-open-page-variant-outline"
               label="Explore"
               focusRef={exploreRef}
+              preferredFocus={
+                !onFollowShow &&
+                !(showSearchInline && onSearchTitle) &&
+                !onOpenWeb
+              }
               onPress={onOpenStory}
             />
           ) : trimmedTrailerUrl ? (
             <InfoAction
               icon="movie-play-outline"
               label="Trailer"
+              preferredFocus={
+                !onFollowShow &&
+                !(showSearchInline && onSearchTitle) &&
+                !onOpenWeb
+              }
               onPress={() => Linking.openURL(trimmedTrailerUrl)}
             />
           ) : null}
           <InfoAction
             icon={inLibrary ? 'bookmark-check' : 'bookmark-plus-outline'}
             label={inLibrary ? 'Saved' : 'Save'}
+            preferredFocus={
+              !onFollowShow &&
+              !(showSearchInline && onSearchTitle) &&
+              !onOpenWeb &&
+              !onOpenStory &&
+              !trimmedTrailerUrl
+            }
             onPress={onToggleLibrary}
           />
         </TVFocusGuide>

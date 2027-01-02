@@ -61,6 +61,7 @@ interface SeekButtonProps {
   disabled?: boolean;
   resetControlTimeout?: () => void;
   size?: number;
+  controlOpacity?: number;
   /**
    * Accumulated seek time coming from the double-tap gesture. Drives the
    * label (+10 → +20 → +30) and replays the spring on every change.
@@ -81,6 +82,7 @@ export const SeekButton = ({
   disabled,
   resetControlTimeout,
   size = 54,
+  controlOpacity = 1,
   skipTime = 0,
   visible = true,
   copperCinema = false,
@@ -306,10 +308,11 @@ export const SeekButton = ({
       <Control
         disabled={disabled}
         callback={handlePress}
-        style={copperCinema && !disabled ? [styles.control, {
+        style={copperCinema && !disabled ? {
+          opacity: controlOpacity,
           borderRadius: 7, borderWidth: 1, borderColor: COPPER_PLAYER.edge,
           backgroundColor: COPPER_PLAYER.panel,
-        }] : styles.control}
+        } : {opacity: controlOpacity}}
         accessibilityRole="button"
         accessibilityLabel={`${
           isForward ? 'Forward' : 'Rewind'
@@ -341,6 +344,7 @@ interface SeekControlsProps {
   skipFeedbackRight?: number;
   size?: number;
   copperCinema?: boolean;
+  controlOpacity?: number;
 }
 
 /**
@@ -358,6 +362,7 @@ export const SeekControls = ({
   skipFeedbackRight = 0,
   size = 54,
   copperCinema = false,
+  controlOpacity = 1,
 }: SeekControlsProps) => (
   // While the controls are hidden the layer must not swallow taps, otherwise
   // the gesture surface underneath never sees the double tap.
@@ -369,6 +374,7 @@ export const SeekControls = ({
       seekSeconds={seekSeconds}
       copperCinema={copperCinema}
       size={size}
+      controlOpacity={controlOpacity}
       disabled={!showControls}
       visible={showControls || skipFeedbackLeft > 0}
       skipTime={skipFeedbackLeft}
@@ -381,6 +387,7 @@ export const SeekControls = ({
       seekSeconds={seekSeconds}
       copperCinema={copperCinema}
       size={size}
+      controlOpacity={controlOpacity}
       disabled={!showControls}
       visible={showControls || skipFeedbackRight > 0}
       skipTime={skipFeedbackRight}
@@ -406,8 +413,5 @@ const styles = {
   // positions they had inside the PlayPause row.
   spacer: {
     width: '35%' as const,
-  },
-  control: {
-    opacity: 0.94,
   },
 };

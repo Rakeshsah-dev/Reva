@@ -29,6 +29,9 @@ class FfmpegVideoDecoder(
     @Volatile
     var outputMode: Int = C.VIDEO_OUTPUT_MODE_SURFACE_YUV
 
+    @Volatile
+    var skipNonReferenceFrames = false
+
     private var nativeHandle: Long = 0L
     private val decodeResult = LongArray(5)
 
@@ -90,7 +93,7 @@ class FfmpegVideoDecoder(
             outputBuffer.shouldBeSkipped = true
             return null
         }
-        nativeDecode(nativeHandle, data, data.position(), size, inputBuffer.timeUs, decodeResult)
+        nativeDecode(nativeHandle, data, data.position(), size, inputBuffer.timeUs, skipNonReferenceFrames, decodeResult)
         val status = decodeResult[0]
         if (status < 0L) {
             return FfmpegVideoDecoderException("FFmpeg video decode failed")
@@ -200,6 +203,7 @@ class FfmpegVideoDecoder(
             offset: Int,
             size: Int,
             timeUs: Long,
+            skipNonReferenceFrames: Boolean,
             outMeta: LongArray,
         )
 
@@ -213,7 +217,13 @@ class FfmpegVideoDecoder(
         external fun nativeCreateRenderer(): Long
 
         @JvmStatic
-        external fun nativeRenderFrame(renderHandle: Long, frameHandle: Long, surface: android.view.Surface): Boolean
+        external fun nativeRenderFrame(
+            renderHandle: Long,
+            frameHandle: Long,
+            surface: android.view.Surface,
+            colorMatrix: Int,
+            fullRange: Boolean,
+        ): Boolean
 
         @JvmStatic
         external fun nativeDetachSurface(renderHandle: Long)

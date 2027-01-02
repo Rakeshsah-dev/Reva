@@ -1,3 +1,4 @@
+import {tvScrollAnimationEnabled} from '../lib/tv/performance';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import {useWindowDimensions, View} from 'react-native';
 import {FlatList} from 'react-native-gesture-handler';
@@ -131,6 +132,9 @@ const Slider = ({
   enableHoldPreview = false,
   copperHome = false,
   postsAreUnique = false,
+  onPressFilter,
+  filters,
+  hasActiveFilters = false,
 }: {
   isLoading: boolean;
   title: string;
@@ -144,6 +148,9 @@ const Slider = ({
   enableHoldPreview?: boolean;
   copperHome?: boolean;
   postsAreUnique?: boolean;
+  onPressFilter?: () => void;
+  filters?: import('../lib/feed/feedTypes').FeedCatalogFilters;
+  hasActiveFilters?: boolean;
 }): React.ReactElement => {
   // Explicit row providers must not subscribe recycled/offscreen rows to the
   // global selection change before Home supplies their new data.
@@ -169,7 +176,7 @@ const Slider = ({
     endUIInteraction(interactionKey + ":momentum");
   }, [interactionKey]);
   useLayoutEffect(() => {
-    if (isTV || !scrollKey || isLoading) return;
+    if (!scrollKey || isLoading) return;
     pendingOffset.current = rowOffsets.get(scrollKey) ?? 0;
     listRef.current?.scrollToOffset({
       offset: pendingOffset.current,
@@ -185,6 +192,29 @@ const Slider = ({
     pendingOffset.current = undefined;
   }, []);
   const uniquePosts = useMemo(() => postsAreUnique ? posts : deduplicatePosts(posts), [posts, postsAreUnique]);
+  const uniformItemSpan = useMemo(() => {
+    if (uniquePosts.length === 0) return undefined;
+    const widthFor = (item: Post) => {
+      const ratio = parseAspectRatio(item.aspectRatio, 2 / 3);
+      return ratio > 1.2 ? (isTV ? 220 : 240) : ratio > 0.85 ? (isTV ? 150 : 158) : SKELETON_CARD_WIDTH;
+    };
+    const firstWidth = widthFor(uniquePosts[0]);
+    for (let i = 1; i < uniquePosts.length; i++) {
+      if (widthFor(uniquePosts[i]) !== firstWidth) return undefined;
+    }
+    return firstWidth + 14;
+  }, [uniquePosts]);
+  const getItemLayout = useMemo(
+    () =>
+      uniformItemSpan
+        ? (_data: ArrayLike<Post> | null | undefined, index: number) => ({
+            length: uniformItemSpan,
+            offset: uniformItemSpan * index,
+            index,
+          })
+        : undefined,
+    [uniformItemSpan],
+  );
   const {width: windowWidth} = useWindowDimensions();
   // Cards that fit on screen, plus one. The skeleton row clips overflow, so
   // more are never seen; the post row renders this many before measuring.
@@ -197,6 +227,7 @@ const Slider = ({
     navigation.navigate('ScrollList', {
       title: title,
       filter: filter,
+      filters,
       providerValue: providerValue || posts[0]?.provider || fallbackProviderValue,
       isSearch: isSearch,
     });
@@ -204,6 +235,7 @@ const Slider = ({
     navigation,
     title,
     filter,
+    filters,
     providerValue,
     posts,
     fallbackProviderValue,
@@ -300,7 +332,34 @@ const Slider = ({
           numberOfLines={1}>
           {title}
         </AppText>
-        {filter !== 'recent' && (
+        <View style={{alignItems: 'center', flexDirection: 'row', gap: 8, flexShrink: 0}}>
+          {onPressFilter ? (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel={`Filter ${title}`}
+              onPress={onPressFilter}
+              borderRadius={18}
+              focusScale={1.1}
+              focusBorderColor={focusBorderColor}
+              style={{
+                alignItems: 'center',
+                backgroundColor: hasActiveFilters
+                  ? colors.primaryContainer
+                  : colors.surfaceContainerHigh,
+                borderRadius: 18,
+                flexShrink: 0,
+                height: 36,
+                justifyContent: 'center',
+                width: 36,
+              }}>
+              <MaterialCommunityIcons
+                name="tune"
+                color={hasActiveFilters ? colors.onPrimaryContainer : colors.primary}
+                size={18}
+              />
+            </TVFocusable>
+          ) : null}
+          {filter !== 'recent' && (
           <TVFocusable
             accessibilityRole="button"
             accessibilityLabel={`See all ${title}`}
@@ -344,6 +403,7 @@ const Slider = ({
             </View>
           </TVFocusable>
         )}
+        </View>
       </View>
       {copperHome ? <View pointerEvents="none" style={{height: 1, marginHorizontal: 20, backgroundColor: colors.outlineVariant}} /> : null}
       {deferPosts ? (
@@ -364,6 +424,7 @@ const Slider = ({
         </View>
       ) : (
         <FlatList
+          scrollAnimationEnabled={tvScrollAnimationEnabled}
           scrollEnabled={!holdPreviewActive}
           key={isTV ? undefined : scrollKey}
           ref={listRef}
@@ -373,16 +434,17 @@ const Slider = ({
           onMomentumScrollEnd={() => endUIInteraction(interactionKey + ":momentum")}
           onContentSizeChange={restoreOffset}
           onScroll={
-            isTV || !scrollKey
+            !scrollKey
               ? undefined
               : event => {
                   if (pendingOffset.current === undefined)
                     saveRowOffset(scrollKey, event.nativeEvent.contentOffset.x);
                 }
           }
-          scrollEventThrottle={100}
+          scrollEventThrottle={isTV ? 150 : 100}
           showsHorizontalScrollIndicator={false}
           data={uniquePosts}
+          getItemLayout={getItemLayout}
           horizontal
           style={{overflow: 'visible'}}
           contentContainerStyle={{
@@ -393,11 +455,11 @@ const Slider = ({
           ItemSeparatorComponent={SliderSeparator}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
-          initialNumToRender={skeletonCount}
-          maxToRenderPerBatch={isTV ? 8 : 4}
-          // Phones keep one screen of posters on each side to bound provider
-          // rebinding work. TV keeps two for held D-pad navigation.
-          windowSize={isTV ? 5 : 3}
+          initialNumToRender={isTV ? Math.min(skeletonCount, 8) : skeletonCount}
+          maxToRenderPerBatch={4}
+          // Keep one screen of posters on each side to bound memory and
+          // rebinding work on both phones and TV boxes.
+          windowSize={3}
           removeClippedSubviews={false}
           ListFooterComponent={
             !isLoading && error ? (

@@ -31,10 +31,15 @@ export const getDownloadPlayerParams = (
   }
   return {
     linkIndex: 0,
+    isAnime: item.isAnime,
+    imdbId: item.imdbId,
+    tmdbId: item.tmdbId,
     episodeList: [
       {
         title: item.episodeName || item.title,
         link: item.sourceLink,
+        seasonNumber: item.seasonNumber,
+        episodeNumber: item.episodeNumber,
         skip: item.skip,
       },
     ],
@@ -44,7 +49,7 @@ export const getDownloadPlayerParams = (
     poster: {poster: item.poster, background: item.background},
     providerValue: item.provider,
     infoUrl: item.infoUrl,
-    initialStream: {
+    initialStream: item.downloadOption?.tracks || item.downloadOption?.audioLink ? undefined : {
       server: item.server ? `${item.server} (Downloading)` : 'Downloading',
       link: item.url,
       // HLS downloads store their mp4 output type.

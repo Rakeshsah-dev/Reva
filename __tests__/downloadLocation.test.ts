@@ -23,12 +23,9 @@ jest.mock('expo-file-system/legacy', () => ({
 jest.mock('react-native', () => ({
   NativeModules: {},
   Platform: {OS: 'android', isTV: false},
-  ToastAndroid: {
-    show: jest.fn(),
-    LONG: 1,
-    SHORT: 0,
-  },
 }));
+
+jest.mock('../src/platform/toastChannel', () => ({postToast: jest.fn(), dismissToast: jest.fn()}));
 
 import {
   deleteDownloadedFileByBaseName,
@@ -44,14 +41,15 @@ import {
   validateDownloadLocationAccess,
 } from '../src/lib/downloadLocation';
 import * as FileSystem from 'expo-file-system/legacy';
-import {NativeModules, Platform, ToastAndroid} from 'react-native';
+import {NativeModules, Platform} from 'react-native';
+import {postToast} from '../src/platform/toastChannel';
 import * as RNFS from '@dr.pogodin/react-native-fs';
 
 const mockReadDirectory = FileSystem.StorageAccessFramework
   .readDirectoryAsync as jest.Mock;
 const mockRequestDirectory = FileSystem.StorageAccessFramework
   .requestDirectoryPermissionsAsync as jest.Mock;
-const mockToastShow = ToastAndroid.show as jest.Mock;
+const mockToastShow = postToast as jest.Mock;
 
 describe('Android SAF download location', () => {
   beforeEach(() => {
@@ -137,7 +135,7 @@ describe('Android SAF download location', () => {
       expect(mockReadDirectory).not.toHaveBeenCalled();
       expect(mockToastShow).toHaveBeenCalledWith(
         RESTRICTED_DOWNLOAD_LOCATION_MESSAGE,
-        ToastAndroid.LONG,
+        4000,
       );
     }
   });
@@ -203,7 +201,7 @@ describe('Android SAF download location', () => {
     await expect(ensureDownloadLocationAccess(null)).resolves.toBeUndefined();
     expect(mockToastShow).toHaveBeenCalledWith(
       UNREADABLE_DOWNLOAD_LOCATION_MESSAGE,
-      ToastAndroid.LONG,
+      4000,
     );
   });
 

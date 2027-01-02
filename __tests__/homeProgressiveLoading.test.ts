@@ -90,3 +90,24 @@ it('shares identical filter requests while retaining each original row title', a
   expect(rows.map(row=>row.title)).toEqual(['First','Again','Different']);
   expect(rows[0].Posts).toBe(rows[1].Posts);
 });
+
+it('shares duplicate rows only when effective custom filters also match', async () => {
+  (providerManager.getPosts as jest.Mock).mockResolvedValue([
+    {title: 'Sample', link: 'sample', image: ''},
+  ]);
+  const filters = (value: string) => [{
+    key: 'language', label: 'Language', type: 'select' as const,
+    options: [{label: 'Hindi', value: 'hi'}, {label: 'English', value: 'en'}],
+    default: value,
+  }];
+  await getHomePageData(provider, new AbortController().signal, {
+    catalogs: [
+      {title: 'Hindi', filter: 'same', customFilters: filters('hi')},
+      {title: 'Hindi again', filter: 'same', customFilters: filters('hi')},
+      {title: 'English', filter: 'same', customFilters: filters('en')},
+    ],
+  });
+  expect(providerManager.getPosts).toHaveBeenCalledTimes(2);
+  expect(providerManager.getPosts).toHaveBeenCalledWith(expect.objectContaining({filters: {custom: {language: 'hi'}}}));
+  expect(providerManager.getPosts).toHaveBeenCalledWith(expect.objectContaining({filters: {custom: {language: 'en'}}}));
+});

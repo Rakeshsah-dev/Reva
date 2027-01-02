@@ -17,18 +17,21 @@ import {
 } from 'react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import type {WatchListStackParamList} from '../App';
+import type {FeedStackParamList, WatchListStackParamList} from '../App';
 import AppText from '../components/ui/Text';
 import {TVFocusable, TVFocusGuide} from '../components/tv';
 import {isTV} from '../lib/tv/constants';
 import {useM3Colors, useM3HostTheme} from '../theme/M3PaletteContext';
 import {listLocalFolder, pickLocalFolder} from '../lib/localContent/files';
+import {localContentLink} from '../lib/localContent/library';
+import {canonicalAttachmentKeys} from '../lib/library/externalListTypes';
 import {prepareLocalImport, type LocalTitle} from '../lib/localContent/model';
+import useExternalListStore, {
+  linkExternalItemToTracker,
+} from '../lib/zustand/externalListStore';
 import useLocalContentStore from '../lib/zustand/localContentStore';
 import useWatchListStore from '../lib/zustand/watchListStore';
-import {DEFAULT_COLLECTION_ID} from '../lib/storage/WatchListStorage';
-import {releasePersistableUriPermission} from '../lib/uriPermission';
-import {settingsStorage} from '../lib/storage/SettingsStorage';
+import {releaseUnusedRoot} from '../lib/localContent/releaseUnusedRoot';
 
 function ImportReview({
   title,
@@ -63,11 +66,9 @@ function ImportReview({
   const [selectedCollections, setSelectedCollections] = useState(
     () =>
       title.collections?.filter(id => collections.some(c => c.id === id)) ||
-      (preferredCollection
+      (preferredCollection && collections.some(c => c.id === preferredCollection)
         ? [preferredCollection]
-        : collections.some(c => c.id === DEFAULT_COLLECTION_ID)
-          ? [DEFAULT_COLLECTION_ID]
-          : collections.slice(0, 1).map(c => c.id)),
+        : []),
   );
   if (picker)
     return (
@@ -215,7 +216,7 @@ function ImportReview({
         </TVFocusable>
         <View style={{gap: 14}}>
           <AppText role="titleMedium" style={{color: colors.onSurface}}>
-            Save to library
+            Add to lists (optional)
           </AppText>
           <View style={{gap: 8}}>
             {collections.map(collection => {
@@ -273,9 +274,7 @@ function ImportReview({
             })}
           </View>
           <AppText style={{color: colors.onSurfaceVariant}}>
-            {collections.length
-              ? 'Choose one or more categories.'
-              : 'The title will appear under All.'}
+            Imported titles always appear under Local.
           </AppText>
         </View>
       </ScrollView>
@@ -290,37 +289,28 @@ function ImportReview({
         <ImportAction
           label={index + 1 === total ? 'Import' : 'Next'}
           primary
-          disabled={collections.length > 0 && selectedCollections.length === 0}
-          onPress={() =>
+          onPress={() => {
+            const selected = selectedCollections.filter(id =>
+              collections.some(collection => collection.id === id),
+            );
             onSave({
               ...title,
               metadata,
               useMetadataTitles,
-              collections: selectedCollections,
-              inLibrary: true,
-            })
-          }
+              collections: selected,
+              inLibrary: selected.length > 0,
+            });
+          }}
         />
       </View>
     </TVFocusGuide>
   );
 }
 
-function releaseUnusedRoot(root?: string) {
-  if (
-    !root ||
-    useLocalContentStore.getState().titles.some(title => title.rootUri === root)
-  )
-    return;
-  const downloads = settingsStorage.getDownloadLocationConfig();
-  if (downloads?.type === 'saf' && downloads.uri === root) return;
-  releasePersistableUriPermission(root);
-}
-
 export default function LocalContent({
   navigation,
   route,
-}: NativeStackScreenProps<WatchListStackParamList, 'LocalContent'>) {
+}: NativeStackScreenProps<WatchListStackParamList | FeedStackParamList, 'LocalContent'>) {
   const colors = useM3Colors();
   const insets = useSafeAreaInsets();
   const GuideContainer = isTV ? TVFocusable : View;
@@ -406,12 +396,59 @@ export default function LocalContent({
       return;
     }
     useLocalContentStore.getState().saveTitles(staged.current);
+    const savedForAttachment = staged.current[0];
+    const attachExternalItem = route.params?.attachExternalItem;
     staged.current = [];
     setReview([]);
     releaseUnusedRoot(root.current);
     root.current = undefined;
+    if (attachExternalItem && savedForAttachment) {
+      const link = localContentLink(savedForAttachment.id);
+      const attachmentTitle =
+        savedForAttachment.metadata?.title || savedForAttachment.name;
+      const attachmentPoster =
+        savedForAttachment.metadata?.poster || attachExternalItem.poster;
+      useExternalListStore.getState().attachItem(
+        attachExternalItem.key,
+        {
+          provider: 'local',
+          link,
+          title: attachmentTitle,
+          poster: attachmentPoster,
+        },
+        canonicalAttachmentKeys(attachExternalItem),
+      );
+      linkExternalItemToTracker(attachExternalItem, {provider: 'local', link});
+      const infoParams = {
+        link,
+        provider: 'local',
+        poster: attachmentPoster,
+        externalItem: attachExternalItem,
+      };
+      const previousRoute = navigation.getState?.()?.routes.at(-2);
+      const previousParams = previousRoute?.params;
+      if (
+        previousRoute?.name === 'Info' &&
+        previousParams &&
+        'externalItem' in previousParams &&
+        previousParams.externalItem?.key === attachExternalItem.key
+      ) {
+        navigation.popTo('Info', infoParams);
+      } else {
+        navigation.replace('Info', infoParams);
+      }
+      return;
+    }
     if (route.params?.editId || navigation.canGoBack?.()) navigation.goBack();
-    else navigation.navigate('WatchList');
+    else {
+      const routeNames: readonly string[] | undefined =
+        navigation.getState?.()?.routeNames;
+      if (routeNames?.includes('Feed')) {
+        navigation.navigate('Feed' as never);
+      } else {
+        navigation.navigate('WatchList' as never);
+      }
+    }
   };
   return (
     <View

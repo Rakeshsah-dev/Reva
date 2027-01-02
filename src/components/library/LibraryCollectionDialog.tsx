@@ -28,11 +28,17 @@ import useLocalContentStore from '../../lib/zustand/localContentStore';
 import {localContentId, localLibraryItem} from '../../lib/localContent/library';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {readableOnColor} from '../../theme/seeds';
-import {TVFocusable} from '../tv';
+import {TVFocusable, TVFocusGuide} from '../tv';
 import AppText from '../ui/Text';
 import LibraryIcon from './LibraryIcon';
 
+import type {Content} from '../../lib/tracking/types';
+import {libraryDestinations} from '../../lib/tracking/registry';
+import {ListSectionHeader, OnlineListSections, SaveToOnlineList, type ListSelection} from './SaveToOnlineList';
+import {ManageOnlineLists} from './ManageOnlineLists';
+
 interface LibraryCollectionDialogProps {
+  content?: Content;
   visible: boolean;
   onClose: () => void;
   /** Title to save. Opens the category picker for it. */
@@ -57,6 +63,7 @@ const LibraryCollectionDialog = ({
   visible,
   onClose,
   item,
+  content,
   collection,
   onSaved,
 }: LibraryCollectionDialogProps) => {
@@ -74,6 +81,8 @@ const LibraryCollectionDialog = ({
   const deleteCollection = useWatchListStore(state => state.deleteCollection);
 
   const [view, setView] = useState<View_>(item ? 'pick' : 'edit');
+  const [destination, setDestination] = useState<ListSelection>();
+  const [manager, setManager] = useState<ListSelection>();
   const [name, setName] = useState('');
   const [icon, setIcon] = useState('popcorn');
   const [color, setColor] = useState<string | undefined>(undefined);
@@ -81,17 +90,20 @@ const LibraryCollectionDialog = ({
   const [nameFocused, setNameFocused] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [editingName, setEditingName] = useState(false);
 
   const editing = view === 'edit' && Boolean(collection) && !item;
 
   // Reset only when the dialog opens or its target changes. Parents build
   // `item` inline, so a new object each render must not reset the form.
-  const itemLink = item?.link;
+  const itemLink = item?.link ?? content?.link;
   const collectionId = collection?.id;
   useEffect(() => {
     if (!visible) {
       return;
     }
+    setDestination(undefined);
+    setManager(undefined);
     setView(item ? 'pick' : 'edit');
     setName(collection?.name || '');
     setIcon(collection?.icon || 'popcorn');
@@ -102,6 +114,7 @@ const LibraryCollectionDialog = ({
         : 'icons',
     );
     setConfirmDelete(false);
+    setEditingName(false);
   }, [visible, itemLink, collectionId]);
 
   useEffect(() => {
@@ -111,7 +124,10 @@ const LibraryCollectionDialog = ({
     );
     const hideSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
-      () => setKeyboardHeight(0),
+      () => {
+        setKeyboardHeight(0);
+        if (isTV) setEditingName(false);
+      },
     );
     return () => {
       showSub.remove();
@@ -185,6 +201,11 @@ const LibraryCollectionDialog = ({
   };
 
   const handleBackOrClose = () => {
+    if (editingName) {
+      Keyboard.dismiss();
+      setEditingName(false);
+      return;
+    }
     if (view === 'edit' && item) {
       setView('pick');
       return;
@@ -302,11 +323,12 @@ const LibraryCollectionDialog = ({
     const rows = collections;
     return (
       <>
-        {renderHeader('Save to library', item?.title)}
+        {renderHeader('Save to library', item?.title ?? content?.title)}
         <ScrollView
           style={{flexGrow: 0, maxHeight: maxDialogHeight - 200}}
           contentContainerStyle={{gap: 8}}
           showsVerticalScrollIndicator={false}>
+          <ListSectionHeader/>
           {rows.map((row, index) => {
             const checked = selectedIds.includes(row.id);
             return (
@@ -400,6 +422,8 @@ const LibraryCollectionDialog = ({
               New category
             </AppText>
           </TVFocusable>
+          {visible && <OnlineListSections trackers={libraryDestinations(content)}
+            onSelect={setDestination} onManage={setManager}/>}
         </ScrollView>
         <View style={{flexDirection: 'row', marginTop: 16}}>
           {renderButton({label: 'Done', onPress: onClose, primary: true})}
@@ -423,31 +447,73 @@ const LibraryCollectionDialog = ({
         {renderHeader(editing ? 'Edit category' : 'New category')}
         <View style={{alignItems: 'center', flexDirection: 'row', gap: 12}}>
           <LibraryIcon icon={icon} color={color} size={isTV ? 26 : 24} tile />
-          <TextInput
-            focusable
-            value={name}
-            onChangeText={setName}
-            maxLength={NAME_MAX_LENGTH}
-            onFocus={() => setNameFocused(true)}
-            onBlur={() => setNameFocused(false)}
-            onSubmitEditing={handleSave}
-            placeholder="Category name"
-            placeholderTextColor={colors.onSurfaceVariant}
-            selectionColor={colors.primary}
-            autoFocus={!isTV && !editing}
-            returnKeyType="done"
-            style={{
-              backgroundColor: colors.surfaceContainerHighest,
-              borderColor: nameFocused ? focusBorderColor : colors.outlineVariant,
-              borderRadius: 16,
-              borderWidth: nameFocused ? 2.5 : 1,
-              color: colors.onSurface,
-              flex: 1,
-              fontSize: 16,
-              height: isTV ? 56 : 52,
-              paddingHorizontal: 14,
-            }}
-          />
+          {isTV && !editingName ? (
+            <TVFocusable
+              accessibilityRole="button"
+              accessibilityLabel={
+                name ? `Category name: ${name}. Select to edit` : 'Category name. Select to edit'
+              }
+              hasTVPreferredFocus={!editing}
+              registerScreenFocus={false}
+              onPress={() => setEditingName(true)}
+              borderRadius={16}
+              focusScale={1.03}
+              focusBorderColor={focusBorderColor}
+              style={{
+                backgroundColor: colors.surfaceContainerHighest,
+                borderColor: colors.outlineVariant,
+                borderRadius: 16,
+                borderWidth: 1,
+                flex: 1,
+                height: 56,
+                justifyContent: 'center',
+                paddingHorizontal: 14,
+              }}>
+              <AppText
+                role="bodyLarge"
+                numberOfLines={1}
+                style={{
+                  color: name ? colors.onSurface : colors.onSurfaceVariant,
+                }}>
+                {name || 'Category name'}
+              </AppText>
+            </TVFocusable>
+          ) : (
+            <TextInput
+              focusable
+              value={name}
+              onChangeText={setName}
+              maxLength={NAME_MAX_LENGTH}
+              onFocus={() => setNameFocused(true)}
+              onBlur={() => {
+                setNameFocused(false);
+                if (isTV) setEditingName(false);
+              }}
+              onSubmitEditing={() => {
+                if (isTV) {
+                  setEditingName(false);
+                } else {
+                  handleSave();
+                }
+              }}
+              placeholder="Category name"
+              placeholderTextColor={colors.onSurfaceVariant}
+              selectionColor={colors.primary}
+              autoFocus={isTV ? editingName : !editing}
+              returnKeyType="done"
+              style={{
+                backgroundColor: colors.surfaceContainerHighest,
+                borderColor: nameFocused ? focusBorderColor : colors.outlineVariant,
+                borderRadius: 16,
+                borderWidth: nameFocused ? 2.5 : 1,
+                color: colors.onSurface,
+                flex: 1,
+                fontSize: 16,
+                height: isTV ? 56 : 52,
+                paddingHorizontal: 14,
+              }}
+            />
+          )}
         </View>
 
         <View style={{flexDirection: 'row', gap: 8, marginTop: 16}}>
@@ -617,6 +683,17 @@ const LibraryCollectionDialog = ({
     );
   };
 
+  if (visible && content && manager) {
+    return <ManageOnlineLists {...manager} onClose={() => setManager(undefined)}
+      onCreated={list => {
+        setDestination({...manager, list});
+        setManager(undefined);
+      }}/>;
+  }
+  if (visible && content && destination) {
+    return <SaveToOnlineList key={destination.tracker.id + content.link}
+      {...destination} content={content} onClose={() => setDestination(undefined)} />;
+  }
   return (
     <Modal
       visible={visible}
@@ -645,7 +722,12 @@ const LibraryCollectionDialog = ({
             }
           }}
         />
-        <View
+        <TVFocusGuide
+          autoFocus
+          trapFocusUp
+          trapFocusDown
+          trapFocusLeft
+          trapFocusRight
           style={{
             backgroundColor: colors.surfaceContainerHigh,
             borderColor: colors.outlineVariant,
@@ -656,7 +738,7 @@ const LibraryCollectionDialog = ({
             width: dialogWidth,
           }}>
           {view === 'pick' ? renderPicker() : renderEditor()}
-        </View>
+        </TVFocusGuide>
       </View>
     </Modal>
   );

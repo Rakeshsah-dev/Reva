@@ -1,18 +1,22 @@
-import {Platform} from 'react-native';
-import * as Application from 'expo-application';
+import {NativeModules, Platform} from 'react-native';
 import Constants from 'expo-constants';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 
 export interface AppBuildExtra {
   isPlayStore?: boolean;
   hasFirebase?: boolean;
+  distributionChannel?: 'playstore' | 'github' | 'standalone' | string;
   startupNoticeBuild?: 'playstore' | 'github' | 'standalone' | string;
   isTV?: boolean;
   tmdbApiKey?: string;
+  malClientId?: string;
+  anilistClientId?: string;
+  traktClientId?: string;
   proxyApiUrl?: string;
   vegaCastServiceUrl?: string;
   vegaCastIceServers?: unknown[];
   buildCommitSha?: string;
+  correspondingSourceUrl?: string;
 }
 
 interface EmbeddedAppConfig {
@@ -20,20 +24,61 @@ interface EmbeddedAppConfig {
   extra?: AppBuildExtra;
 }
 
+interface NativeBuildConfigModule {
+  isPlayStore?: boolean;
+  distributionChannel?: string;
+  packageName?: string;
+  getConstants?: () => {
+    isPlayStore?: boolean;
+    distributionChannel?: string;
+    packageName?: string;
+  };
+}
+
 const BUILD_INVARIANT_EXTRA_KEYS: ReadonlyArray<keyof AppBuildExtra> = [
   'isPlayStore',
   'hasFirebase',
+  'distributionChannel',
   'startupNoticeBuild',
   'isTV',
   'tmdbApiKey',
+  'malClientId',
+  'anilistClientId',
+  'traktClientId',
   'proxyApiUrl',
   'vegaCastServiceUrl',
   'vegaCastIceServers',
   'buildCommitSha',
+  'correspondingSourceUrl',
 ];
 
 let cachedRawManifest: unknown = undefined;
 let cachedParsedConfig: EmbeddedAppConfig | undefined = undefined;
+
+function getNativeBuildConfig():
+  | {
+      isPlayStore?: boolean;
+      distributionChannel?: string;
+      packageName?: string;
+    }
+  | undefined {
+  if (Platform.OS !== 'android') {
+    return undefined;
+  }
+  const native = (
+    NativeModules as {VegaBuildConfig?: NativeBuildConfigModule}
+  )?.VegaBuildConfig;
+  if (!native) {
+    return undefined;
+  }
+  if (
+    native.isPlayStore !== undefined ||
+    native.distributionChannel !== undefined
+  ) {
+    return native;
+  }
+  return native.getConstants?.();
+}
 
 export function getEmbeddedAppConfig(): EmbeddedAppConfig | undefined {
   const nativeConstants = requireOptionalNativeModule<{manifest?: unknown}>(
@@ -87,10 +132,31 @@ export function getEmbeddedAppExtra(): AppBuildExtra {
 }
 
 export function isPlayStoreBuild(): boolean {
-  return (
-    Boolean(getEmbeddedAppExtra().isPlayStore) ||
-    (Platform.OS === 'android' && Application.applicationId === 'vega.app')
-  );
+  const native = getNativeBuildConfig();
+  if (typeof native?.isPlayStore === 'boolean') {
+    return native.isPlayStore;
+  }
+  return Boolean(getEmbeddedAppExtra().isPlayStore);
+}
+
+export function getStartupNoticeBuild(): string {
+  const nativeChannel = getNativeBuildConfig()?.distributionChannel;
+  if (typeof nativeChannel === 'string' && nativeChannel.trim()) {
+    return nativeChannel.trim();
+  }
+  const extra = getEmbeddedAppExtra();
+  const extraChannel =
+    typeof extra.distributionChannel === 'string' &&
+    extra.distributionChannel.trim()
+      ? extra.distributionChannel.trim()
+      : typeof extra.startupNoticeBuild === 'string' &&
+          extra.startupNoticeBuild.trim()
+        ? extra.startupNoticeBuild.trim()
+        : undefined;
+  if (extraChannel) {
+    return extraChannel;
+  }
+  return isPlayStoreBuild() ? 'playstore' : 'standalone';
 }
 
 export function getBuildCommitSha(): string | undefined {

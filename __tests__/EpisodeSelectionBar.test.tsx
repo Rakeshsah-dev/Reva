@@ -1,6 +1,8 @@
 import React from 'react';
 import renderer, {act} from 'react-test-renderer';
-import {BackHandler, Clipboard, ToastAndroid} from 'react-native';
+import {BackHandler, Clipboard} from 'react-native';
+import {postToast} from '../src/platform/toastChannel';
+jest.mock('../src/platform/toastChannel', () => ({postToast: jest.fn(), dismissToast: jest.fn()}));
 
 jest.mock('@expo/vector-icons/MaterialCommunityIcons', () => 'Icon');
 jest.mock('../src/lib/tv/useTVFocusBorderColor', () => ({
@@ -134,10 +136,10 @@ describe('useEpisodeSelection', () => {
   };
 
   let setString: jest.SpyInstance;
-  let toast: jest.SpyInstance;
+  let toast: jest.Mock;
   beforeEach(() => {
     setString = jest.spyOn(Clipboard, 'setString').mockImplementation(() => {});
-    toast = jest.spyOn(ToastAndroid, 'show').mockImplementation(() => {});
+    toast = postToast as jest.Mock;
     setString.mockClear();
     toast.mockClear();
   });
@@ -177,7 +179,7 @@ describe('useEpisodeSelection', () => {
     ]);
     expect(toast).toHaveBeenCalledWith(
       'Queued 2 downloads, 1 skipped',
-      ToastAndroid.LONG,
+      4000,
     );
     expect(current.progress).toBeNull();
     expect(setString).not.toHaveBeenCalled();
@@ -249,7 +251,7 @@ describe('useEpisodeSelection', () => {
     );
     expect(toast).toHaveBeenCalledWith(
       'Copied 2 links, 1 skipped',
-      ToastAndroid.LONG,
+      4000,
     );
     expect(current.progress).toBeNull();
 
@@ -300,7 +302,7 @@ describe('useEpisodeSelection', () => {
       await copying;
     });
     expect(setString).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith('Cancelled', ToastAndroid.SHORT);
+    expect(toast).toHaveBeenCalledWith('Cancelled', 2200);
 
     // A second back press leaves select mode.
     await act(async () => {

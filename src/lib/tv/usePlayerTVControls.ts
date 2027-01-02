@@ -26,6 +26,7 @@ interface UsePlayerTVControlsOptions {
   primaryColor: string;
   onTogglePlayPause?: () => void;
   onSeekNotification?: (text: string) => void;
+  onUserSeek?: (target: number) => void;
   /** Leave remote keys to native focus while an overlay owns the screen. */
   remoteSuspended?: boolean;
 }
@@ -42,10 +43,10 @@ export const usePlayerTVControls = ({
   setShowEpisodeSidebar,
   onTogglePlayPause,
   onSeekNotification,
+  onUserSeek,
   remoteSuspended = false,
 }: UsePlayerTVControlsOptions) => {
-  const [isTVControlsVisible, setIsTVControlsVisible] = useState(false);
-  const [tvFocusedControl, setTVFocusedControl] = useState<string | null>(null);
+  const visibleRef = useRef(showControls);
   const [scrubPosition, setScrubPosition] = useState<number | null>(null);
   const tvControlsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const pendingSeekPositionRef = useRef<number | null>(null);
@@ -53,12 +54,22 @@ export const usePlayerTVControls = ({
   const seekDebounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [TV_SEEK_AMOUNT] = useState(() => settingsStorage.getSeekInterval());
   const TV_SCRUB_AMOUNT = 30;
+  // TVFocusPressable owns visual feedback. Key routing needs the latest
+  // native focus synchronously, without committing the entire video screen.
   const focusedControlRef = useRef<string | null>(null);
-  focusedControlRef.current = tvFocusedControl;
+  useEffect(() => {
+    visibleRef.current = showControls;
+    if (!showControls || showSettings || showEpisodeSidebar) {
+      focusedControlRef.current = null;
+    }
+  }, [showControls, showSettings, showEpisodeSidebar]);
 
   const showTVControls = useCallback(() => {
-    setIsTVControlsVisible(true);
-    setShowControls(true);
+    // Repeated D-pad input only needs to restart the idle timer.
+    if (!visibleRef.current) {
+      visibleRef.current = true;
+      setShowControls(true);
+    }
     if (tvControlsTimeoutRef.current) {
       clearTimeout(tvControlsTimeoutRef.current);
     }
@@ -69,9 +80,8 @@ export const usePlayerTVControls = ({
       // The video surface becomes the preferred focus target when controls
       // unmount, so an idle focused button must not keep them on screen forever.
       focusedControlRef.current = null;
-      setTVFocusedControl(null);
       setScrubPosition(null);
-      setIsTVControlsVisible(false);
+      visibleRef.current = false;
       setShowControls(false);
     }, 8000);
   }, [setShowControls, showSettings, showEpisodeSidebar]);
@@ -110,13 +120,16 @@ export const usePlayerTVControls = ({
       seekDebounceTimerRef.current = setTimeout(() => {
         if (playerRef.current && pendingSeekPositionRef.current !== null) {
           const target = seekTarget(pendingSeekPositionRef.current);
-          if (target !== undefined) playerRef.current.seek?.(target);
+          if (target !== undefined) {
+            onUserSeek?.(target);
+            playerRef.current.seek?.(target);
+          }
           pendingSeekPositionRef.current = null;
           seekDeltaAccumulatorRef.current = 0;
         }
-      }, 350);
+      }, 300);
     },
-    [playerRef, videoPositionRef, onSeekNotification, showTVControls, seekTarget],
+    [playerRef, videoPositionRef, onSeekNotification, onUserSeek, showTVControls, seekTarget],
   );
 
   const handleTVSeekForward = useCallback(() => {
@@ -139,40 +152,48 @@ export const usePlayerTVControls = ({
   const confirmScrub = useCallback(() => {
     if (scrubPosition !== null) {
       const target = seekTarget(scrubPosition);
-      if (target !== undefined) playerRef.current?.seek?.(target);
+      if (target !== undefined) {
+        onUserSeek?.(target);
+        playerRef.current?.seek?.(target);
+      }
     }
     setScrubPosition(null);
     showTVControls();
-  }, [playerRef, scrubPosition, showTVControls, seekTarget]);
+  }, [playerRef, scrubPosition, onUserSeek, showTVControls, seekTarget]);
   const cancelScrub = useCallback(() => setScrubPosition(null), []);
   const hideTVControls = useCallback(() => {
     if (tvControlsTimeoutRef.current) clearTimeout(tvControlsTimeoutRef.current);
-    setIsTVControlsVisible(false);
+    visibleRef.current = false;
     setShowControls(false);
-    setTVFocusedControl(null);
+    focusedControlRef.current = null;
   }, [setShowControls]);
 
   useEffect(() => {
     if (!isTV) return;
-    if (showSettings || showEpisodeSidebar) {
+    if (!showControls || showSettings || showEpisodeSidebar) {
       if (tvControlsTimeoutRef.current) clearTimeout(tvControlsTimeoutRef.current);
-    } else if (showControls) {
+    } else {
       showTVControls();
     }
     // Opening a menu suspends idle hiding; closing it starts a fresh timer.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showSettings, showEpisodeSidebar]);
+  }, [showSettings, showEpisodeSidebar, showControls, showTVControls]);
 
   useTVRemote(
     useCallback(
       evt => {
-        if (!isTV || remoteSuspended) {
+        const isLongPressEvent = evt?.eventType?.startsWith('long');
+        if (
+          !isTV ||
+          remoteSuspended ||
+          (evt?.eventKeyAction === 0 && !isLongPressEvent)
+        ) {
           return;
         }
+        const tvFocusedControl = focusedControlRef.current;
         const eventType = evt?.eventType;
         switch (eventType) {
           case 'select':
-            if (!showControls && !isTVControlsVisible && !showSettings && !showEpisodeSidebar) {
+            if (!visibleRef.current && !showSettings && !showEpisodeSidebar) {
               showTVControls();
             }
             break;
@@ -217,7 +238,7 @@ export const usePlayerTVControls = ({
               handleTVSeekBackward();
               break;
             }
-            if (tvFocusedControl !== null && (showControls || isTVControlsVisible)) {
+            if (tvFocusedControl !== null && (visibleRef.current)) {
               break;
             }
             handleTVSeekBackward();
@@ -234,7 +255,7 @@ export const usePlayerTVControls = ({
               handleTVSeekForward();
               break;
             }
-            if (tvFocusedControl !== null && (showControls || isTVControlsVisible)) {
+            if (tvFocusedControl !== null && (visibleRef.current)) {
               break;
             }
             handleTVSeekForward();
@@ -252,18 +273,15 @@ export const usePlayerTVControls = ({
               setShowSettings(false);
             } else if (showEpisodeSidebar) {
               setShowEpisodeSidebar?.(false);
-            } else if (showControls || isTVControlsVisible) {
+            } else if (visibleRef.current) {
               hideTVControls();
             }
             break;
         }
       },
       [
-        showControls,
-        isTVControlsVisible,
         showSettings,
         showEpisodeSidebar,
-        tvFocusedControl,
         onTogglePlayPause,
         performTVSeek,
         handleTVSeekBackward,
@@ -309,11 +327,13 @@ export const usePlayerTVControls = ({
         focusable: true,
         isTVSelectable: true,
         onFocus: () => {
-          setTVFocusedControl(controlId);
+          focusedControlRef.current = controlId;
           showTVControls();
         },
         onBlur: () => {
-          setTVFocusedControl(prev => (prev === controlId ? null : prev));
+          if (focusedControlRef.current === controlId) {
+            focusedControlRef.current = null;
+          }
           if (controlId === 'timeline') setScrubPosition(null);
         },
         // The outline is drawn by TVFocusPressable from native focus state;
@@ -326,9 +346,6 @@ export const usePlayerTVControls = ({
 
   return {
     isTV,
-    isTVControlsVisible,
-    tvFocusedControl,
-    setTVFocusedControl,
     showTVControls,
     handleTVSeekForward,
     handleTVSeekBackward,

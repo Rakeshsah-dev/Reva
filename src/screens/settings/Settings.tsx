@@ -170,9 +170,22 @@ import {
   useNavigation,
 } from '@react-navigation/native';
 import RenderProviderFlagIcon from '../../components/RenderProviderFLagIcon';
+import {
+  getHiddenNavigationTabsInOrder,
+  getVisibleNavigationTabs,
+  isNavigationTabHidden,
+  NAVIGATION_TAB_META,
+} from '../../lib/navigation/navigationTabs';
+import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import useFollowedShowsStore from '../../lib/zustand/followedShowsStore';
 import {getEpisodeUpdateIntervalLabel} from '../../lib/storage/FollowedShowsStorage';
+import {
+  getWatchHistory,
+  isNsfwWatchHistoryEnabled,
+  isWatchHistoryEnabled,
+} from '../../lib/player/watchHistory';
 import DnsPreference from './components/DnsPreference';
+import {isDiscordPresenceSupported} from '../../lib/discord/discordPresence';
 import Button from '../../components/ui/Button';
 import SearchField, {type SearchFieldRef} from '../../components/ui/SearchField';
 import SettingsRow from '../../components/ui/SettingsRow';
@@ -182,6 +195,7 @@ import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
 import {isTV} from '../../lib/tv';
+import {scheduleDeferredRender} from '../../lib/performance/idleWork';
 import {isPlayStoreBuild} from '../../lib/appBuildConfig';
 import {searchSettings} from './settingsSearch';
 import {useFloatingTabBarInset} from '../../components/navigation/FloatingTabBarInsetContext';
@@ -190,9 +204,28 @@ type Props = NativeStackScreenProps<SettingsStackParamList, 'Settings'>;
 const Settings = ({navigation}: Props) => {
   const [searchQuery, setSearchQuery] = React.useState('');
   const [searchFocused, setSearchFocused] = React.useState(false);
+  const [networkReady, setNetworkReady] = React.useState(isTV);
+  React.useEffect(() => {
+    if (isTV) return;
+    return scheduleDeferredRender(() => setNetworkReady(true));
+  }, []);
   const followedShowsCount = useFollowedShowsStore(state => state.shows.length);
   const followedUpdateInterval = useFollowedShowsStore(
     state => state.updateInterval,
+  );
+  const [historySummary, setHistorySummary] = React.useState('');
+  useFocusEffect(
+    useCallback(() => {
+      if (!isWatchHistoryEnabled()) {
+        setHistorySummary('Off');
+        return;
+      }
+      const nsfw = isNsfwWatchHistoryEnabled();
+      const count = getWatchHistory().filter(entry => !entry.adult || nsfw).length;
+      setHistorySummary(
+        count > 0 ? `On • ${count} ${count === 1 ? 'title' : 'titles'}` : 'On',
+      );
+    }, []),
   );
   const followedShowsDescription =
     followedShowsCount > 0
@@ -215,10 +248,22 @@ const Settings = ({navigation}: Props) => {
   };
   const isIOS = Platform.OS === 'ios';
   const isPlayStore = isIOS || isPlayStoreBuild();
+  const [playStoreP2pUnlocked, setPlayStoreP2pUnlocked] = React.useState(
+    () => isPlayStore && !isIOS && settingsStorage.hasPlayStoreP2pConsent(),
+  );
+  useFocusEffect(useCallback(() => {
+    setPlayStoreP2pUnlocked(isPlayStore && !isIOS && settingsStorage.hasPlayStoreP2pConsent());
+  }, [isIOS, isPlayStore]));
   const searching = searchQuery.trim().length > 0;
+  const discordSupported = isDiscordPresenceSupported();
   const results = useMemo(
-    () => (searching ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS}) : []),
-    [isIOS, isPlayStore, searchQuery, searching],
+    () =>
+      searching
+        ? searchSettings(searchQuery, {isTV, isPlayStore, isIOS, playStoreP2pUnlocked}).filter(
+            entry => discordSupported || entry.route !== 'DiscordPresence' || !entry.androidOnly,
+          )
+        : [],
+    [discordSupported, isIOS, isPlayStore, playStoreP2pUnlocked, searchQuery, searching],
   );
   const appearanceRowRef = React.useRef<View>(null);
   const tabNavigation =
@@ -230,6 +275,17 @@ const Settings = ({navigation}: Props) => {
   const provider = useBrowsingProvider();
   const setProvider = useContentStore(state => state.setProvider);
   const installedProviders = useVisibleInstalledProviders();
+  const navigationTabOrder = useNavigationPreferencesStore(
+    state => state.navigationTabOrder,
+  );
+  const hiddenNavigationTabs = useNavigationPreferencesStore(
+    state => state.hiddenNavigationTabs,
+  );
+  const hiddenTabs = useMemo(
+    () =>
+      getHiddenNavigationTabsInOrder(navigationTabOrder, hiddenNavigationTabs),
+    [navigationTabOrder, hiddenNavigationTabs],
+  );
 
   const handleProviderSelect = useCallback(
     (item: ProviderExtension) => {
@@ -241,10 +297,14 @@ const Settings = ({navigation}: Props) => {
           ignoreAndroidSystemSettings: false,
         });
       }
+      if (isNavigationTabHidden('HomeStack', hiddenNavigationTabs)) {
+        navigation.navigate('HomeStack');
+        return;
+      }
       // Navigate to home screen
       tabNavigation.navigate('HomeStack');
     },
-    [setProvider, tabNavigation],
+    [hiddenNavigationTabs, navigation, setProvider, tabNavigation],
   );
 
   useFocusEffect(
@@ -274,15 +334,21 @@ const Settings = ({navigation}: Props) => {
           }
           return false;
         }
+        const fallbackTab = getVisibleNavigationTabs(
+          navigationTabOrder,
+          hiddenNavigationTabs,
+        ).find(tab => tab !== 'SettingsStack');
         if (isTV) {
-          tabNavigation.navigate('HomeStack');
+          if (!fallbackTab) return false;
+          tabNavigation.navigate(fallbackTab);
           return true;
         }
         if (navigation.canGoBack()) {
           navigation.goBack();
           return true;
         }
-        tabNavigation.navigate('HomeStack');
+        if (!fallbackTab) return false;
+        tabNavigation.navigate(fallbackTab);
         return true;
       };
       const backHandler = BackHandler.addEventListener(
@@ -293,7 +359,15 @@ const Settings = ({navigation}: Props) => {
         backHandler.remove();
         setSearchFocused(false);
       };
-    }, [isTV, navigation, searching, searchFocused, tabNavigation]),
+    }, [
+      hiddenNavigationTabs,
+      isTV,
+      navigation,
+      navigationTabOrder,
+      searching,
+      searchFocused,
+      tabNavigation,
+    ]),
   );
 
   const providersList = useMemo(
@@ -315,6 +389,7 @@ const Settings = ({navigation}: Props) => {
     <ScreenSafeArea className="bg-m3-background" {...(Platform.OS === 'ios' && !isTV ? {edges: ['left', 'right'] as const} : {})}>
       <TVFocusGuide
         autoFocus={true}
+        trapFocusUp={true}
         trapFocusRight={true}
         trapFocusDown={true}
         style={{flex: 1}}>
@@ -413,6 +488,10 @@ const Settings = ({navigation}: Props) => {
                         switch (result.route) {
                           case 'Settings':
                           case 'Extensions':
+                          case 'HomeStack':
+                          case 'FeedStack':
+                          case 'SearchStack':
+                          case 'WatchListStack':
                           case 'DownloadsStack':
                           case 'PlayerControlSettings':
                             navigation.navigate(result.route);
@@ -527,8 +606,38 @@ const Settings = ({navigation}: Props) => {
                   />
                 </SettingsSection>
 
-                <SettingsSection index="05" title="Network">
-                  <DnsPreference />
+                {hiddenTabs.length > 0 && (
+                  <SettingsSection title="Navigation">
+                    {hiddenTabs.map((tabId, index) => {
+                      const meta = NAVIGATION_TAB_META[tabId];
+                      return (
+                        <SettingsRow
+                          key={tabId}
+                          title={meta.label}
+                          description={meta.settingsDescription}
+                          icon={meta.icon}
+                          divider={index < hiddenTabs.length - 1}
+                          onPress={() => navigation.navigate(tabId)}
+                        />
+                      );
+                    })}
+                  </SettingsSection>
+                )}
+
+                <SettingsSection title="Accounts">
+                  <SettingsRow
+                    title="Social & Tracking"
+                    description={discordSupported ? "Trakt, MyAnimeList, AniList and Discord Rich Presence" : "Trakt, MyAnimeList and AniList"}
+                    icon="broadcast"
+                    onPress={() => navigation.navigate('DiscordPresence')}
+                  />
+                  <SettingsRow
+                    title="Watch history"
+                    description={historySummary || 'Off'}
+                    icon="history"
+                    divider={false}
+                    onPress={() => navigation.navigate('WatchHistory')}
+                  />
                 </SettingsSection>
 
                 <SettingsSection index="06" title="Notifications">
@@ -540,6 +649,15 @@ const Settings = ({navigation}: Props) => {
                     onPress={() => navigation.navigate('FollowedShows')}
                   />
                 </SettingsSection>
+
+                <SettingsSection index="05" title="Network">
+                  {networkReady ? (
+                    <DnsPreference />
+                  ) : (
+                    <View style={{height: 520}} />
+                  )}
+                </SettingsSection>
+
 
                 <SettingsSection index="07" title="Data Management">
                   <SettingsRow

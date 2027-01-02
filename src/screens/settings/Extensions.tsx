@@ -7,7 +7,6 @@ import {
   RefreshControl,
   BackHandler,
   findNodeHandle,
-  StyleSheet,
 } from 'react-native';
 import {useIsFocused} from '@react-navigation/native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
@@ -30,9 +29,17 @@ import {settingsStorage} from '../../lib/storage';
 import ProviderSourceManager from './components/ProviderSourceManager';
 import BulkProviderInstaller from './components/BulkProviderInstaller';
 import {bulkInstallCandidates} from '../../lib/services/bulkProviderInstall';
+import CopperSettingsHeading from './components/CopperSettingsHeading';
 import ProviderCard, {ProviderTestStatus} from './components/ProviderCard';
 import {isProviderVisible} from '../../lib/hooks/useVisibleProviders';
+import {
+  canBrowseProviderOnHome,
+  hasProviderCapability,
+  isCatalogOnlyProvider,
+} from '../../lib/providers/capabilities';
 import {deprecatedProviderKeys} from '../../lib/providers/deprecatedProviders';
+import {getProviderSourceDisplayName} from '../../lib/providers/providerSources';
+import {isLocalFileSourceUrl} from '../../lib/services/localProviderBundle';
 import useNavigationPreferencesStore from '../../lib/zustand/navigationPreferencesStore';
 import {
   ProviderDiagnosticError,
@@ -47,9 +54,7 @@ import ProviderTestProgressDialog, {
 } from '../../components/ProviderTestProgressDialog';
 import ProviderSettingsModal from './components/ProviderSettingsModal';
 import type {ProviderDiagnosticProgress} from '../../lib/services/providerDiagnostics';
-import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import CopperSettingsHeading from './components/CopperSettingsHeading';
-import {SettingsSectionHeading} from '../../components/ui/SettingsSection';
+import {useSettingsTopBlur} from '../../components/ui/SettingsTopBlur';
 import AppText from '../../components/ui/Text';
 import {useM3Colors} from '../../theme/M3PaletteContext';
 import {TVFocusable, TVFocusGuide} from '../../components/tv';
@@ -89,6 +94,22 @@ const isSameProvider = (
 const providerListKey = (item: ProviderExtension) =>
   (item.source?.author || '') + ':' + item.value;
 
+const readSelectedSources = (): ProviderSource[] => {
+  if (typeof extensionStorage.getSelectedProviderSources === 'function') {
+    return extensionStorage.getSelectedProviderSources();
+  }
+  const single = extensionStorage.getProviderSource?.();
+  return single ? [single] : [];
+};
+
+const readAllSources = (): ProviderSource[] => {
+  if (typeof extensionStorage.getProviderSources === 'function') {
+    return extensionStorage.getProviderSources();
+  }
+  const single = extensionStorage.getProviderSource?.();
+  return single ? [single] : [];
+};
+
 const Extensions = ({navigation, route}: Props) => {
   const isScreenFocused = useIsFocused();
   const backButtonRef = useRef<View>(null);
@@ -113,7 +134,7 @@ const Extensions = ({navigation, route}: Props) => {
   }, [registerBackFocus]);
   const colors = useM3Colors();
   const floatingTabBarInset = useFloatingTabBarInset();
-  const {top: topInset} = useSafeAreaInsets();
+  const {topInset} = useSettingsTopBlur();
   const primary = colors.primary;
   const activeExtensionProvider = useContentStore(state => state.provider);
   const setActiveExtensionProvider = useContentStore(
@@ -137,7 +158,7 @@ const Extensions = ({navigation, route}: Props) => {
   const [updatingProvider, setUpdatingProvider] = useState<string | null>(null);
   const [updateInfos, setUpdateInfos] = useState<UpdateInfo[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [sourceFailure, setSourceFailure] = useState<{author: string; reason: string} | null>(null);
+  const [sourceFailures, setSourceFailures] = useState<Record<string, string>>({});
   const refreshRequest = useRef(0);
   const [isAtTop, setIsAtTop] = useState(true);
   const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -157,9 +178,13 @@ const Extensions = ({navigation, route}: Props) => {
   const [providerTestStatuses, setProviderTestStatuses] = useState<
     Record<string, ProviderTestStatus>
   >({});
-  const [activeSourceAuthor, setActiveSourceAuthor] = useState<string>(
-    extensionStorage.getProviderSource()?.author || '',
+  const [selectedSourceAuthors, setSelectedSourceAuthors] = useState<string[]>(
+    () => readSelectedSources().map(s => s.author),
   );
+  const [allSources, setAllSources] = useState<ProviderSource[]>(() =>
+    readAllSources(),
+  );
+  const [sourcesRevision, setSourcesRevision] = useState(0);
   const [deprecatedKeys, setDeprecatedKeys] = useState<Set<string>>(new Set());
   const showDialog = (
     title: string,
@@ -193,28 +218,27 @@ const Extensions = ({navigation, route}: Props) => {
 
   // Load providers immediately on component mount (synchronous 0ms load)
   useEffect(() => {
-    const initialSource = extensionStorage.getProviderSource();
-    const initialAuthor = initialSource?.author || '';
-    setActiveSourceAuthor(initialAuthor);
-    loadProviders(initialAuthor);
+    const initialAuthors = readSelectedSources().map(s => s.author);
+    setSelectedSourceAuthors(initialAuthors);
+    loadProviders(initialAuthors);
 
     const initializeExtensions = async () => {
       try {
         await extensionManager.initialize();
-        const currentSource = extensionStorage.getProviderSource();
-        const author = currentSource?.author || '';
-        if (author !== initialAuthor) {
-          setActiveSourceAuthor(author);
-          loadProviders(author);
-        }
+        const currentAuthors = readSelectedSources().map(s => s.author);
+        loadProviders(currentAuthors);
         await checkForUpdates(false);
 
-        // Fetch latest providers in background if cache is empty
-        const cachedAvailable = author
-          ? extensionStorage.getAvailableProviders(author)
-          : [];
-        if (author && cachedAvailable.length === 0) {
-          await refreshProviders(author);
+        const emptyAuthors = currentAuthors.filter(
+          author =>
+            author &&
+            extensionStorage.getAvailableProviders(author).length === 0,
+        );
+        if (emptyAuthors.length > 0) {
+          await refreshProviders(emptyAuthors, {
+            selectedAuthors: currentAuthors,
+            force: true,
+          });
         }
       } catch (error) {
         console.warn('Background extensions initialization error:', error);
@@ -224,24 +248,64 @@ const Extensions = ({navigation, route}: Props) => {
     initializeExtensions();
   }, []);
 
-  const loadProviders = (author?: string) => {
-    const selectedAuthor =
-      author || extensionStorage.getProviderSource()?.author || '';
+  const loadProviders = (authors?: string[]) => {
+    const targetAuthors =
+      authors !== undefined
+        ? authors
+        : readSelectedSources().map(s => s.author);
     const installed = extensionStorage.getInstalledProviders() || [];
-    const available = selectedAuthor
-      ? extensionStorage.getAvailableProviders(selectedAuthor)
-      : [];
+
+    const combinedAvailable: ProviderExtension[] = [];
+    const seenKeys = new Set<string>();
+    const deprecated = new Set<string>();
+
+    for (const author of targetAuthors) {
+      if (!author) continue;
+      const sourceAvailable =
+        extensionStorage.getAvailableProviders(author) || [];
+      for (const key of deprecatedProviderKeys(sourceAvailable, author)) {
+        deprecated.add(key);
+      }
+      for (const item of sourceAvailable) {
+        if (!item || !item.value) continue;
+        const key = `${item.source?.author || author}:${item.value}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        combinedAvailable.push(item);
+      }
+    }
+
+    const targetAuthorSet = new Set(targetAuthors);
+    const installedOnlyAuthors = new Set<string>();
+    for (const item of installed) {
+      const author = item.source?.author;
+      if (author && !targetAuthorSet.has(author)) {
+        installedOnlyAuthors.add(author);
+      }
+    }
+    for (const author of installedOnlyAuthors) {
+      const sourceAvailable =
+        extensionStorage.getAvailableProviders(author) || [];
+      for (const key of deprecatedProviderKeys(sourceAvailable, author)) {
+        deprecated.add(key);
+      }
+    }
+
     setInstalledProviders(installed);
-    setAvailableProviders(available.filter(item => item && !item.disabled));
+    setAvailableProviders(
+      combinedAvailable.filter(item => item && !item.disabled),
+    );
     // The manifest keeps disabled providers, so an installed one can still be
     // recognised as withdrawn by its author.
-    setDeprecatedKeys(deprecatedProviderKeys(available, selectedAuthor));
-    setActiveSourceAuthor(selectedAuthor);
+    setDeprecatedKeys(deprecated);
+    setSelectedSourceAuthors(targetAuthors);
+    setAllSources(readAllSources());
+    setSourcesRevision(revision => revision + 1);
   };
 
   const checkForUpdates = async (force = true) => {
-    const source = extensionStorage.getProviderSource();
-    if (!source) {
+    const installed = extensionStorage.getInstalledProviders() || [];
+    if (readAllSources().length === 0 && installed.length === 0) {
       setUpdateInfos([]);
       return;
     }
@@ -255,6 +319,7 @@ const Extensions = ({navigation, route}: Props) => {
   };
 
   const handleUpdateProvider = async (provider: ProviderExtension) => {
+    if (bulkOpenRef.current) return;
     if (!provider || !provider.value) {
       showDialog('Error', 'Invalid provider data', 'error');
       return;
@@ -341,9 +406,10 @@ const Extensions = ({navigation, route}: Props) => {
         currentProvider.source?.author !== provider.source?.author;
 
       if (
-        !currentProvider?.value ||
-        !currentProviderIsInstalled ||
-        installedSameValueFromAnotherSource
+        canBrowseProviderOnHome(provider) &&
+        (!currentProvider?.value ||
+          !currentProviderIsInstalled ||
+          installedSameValueFromAnotherSource)
       ) {
         setActiveExtensionProvider(provider);
       }
@@ -361,6 +427,39 @@ const Extensions = ({navigation, route}: Props) => {
       setInstallingProvider(null);
     }
   };
+  const performUninstallProvider = (provider: ProviderExtension) => {
+    extensionStorage.uninstallProvider(
+      provider.value,
+      provider.source?.author,
+    );
+    loadProviders();
+    setInstalledProviders(
+      extensionStorage.getInstalledProviders() || [],
+    );
+
+    if (
+      activeExtensionProvider?.value === provider?.value &&
+      activeExtensionProvider?.source?.author ===
+        provider?.source?.author
+    ) {
+      const fallbackHomeProvider = extensionStorage
+        .getInstalledProviders()
+        .find(canBrowseProviderOnHome);
+      setActiveExtensionProvider(
+        fallbackHomeProvider || {
+          value: '',
+          display_name: '',
+          source: {author: '', url: ''},
+          type: 'global',
+          version: '',
+          icon: '',
+          disabled: false,
+          installed: false,
+        },
+      );
+    }
+  };
+
   const handleUninstallProvider = (provider: ProviderExtension) => {
     if (!provider || !provider.value) {
       showDialog('Error', 'Invalid provider data', 'error');
@@ -379,33 +478,7 @@ const Extensions = ({navigation, route}: Props) => {
           label: 'Uninstall',
           variant: 'destructive',
           testID: `confirm-uninstall-${provider.value}`,
-          onPress: () => {
-            extensionStorage.uninstallProvider(
-              provider.value,
-              provider.source?.author,
-            );
-            loadProviders();
-            setInstalledProviders(
-              extensionStorage.getInstalledProviders() || [],
-            );
-
-            // If this was the active provider, clear it
-            if (
-              activeExtensionProvider?.value === provider?.value &&
-              activeExtensionProvider?.source?.author ===
-                provider?.source?.author
-            ) {
-              setActiveExtensionProvider(
-                extensionStorage.getInstalledProviders()[0] || {
-                  value: '',
-                  display_name: '',
-                  source: {author: '', url: ''},
-                  type: '',
-                  version: '',
-                },
-              );
-            }
-          },
+          onPress: () => performUninstallProvider(provider),
         },
       ],
     );
@@ -421,6 +494,9 @@ const Extensions = ({navigation, route}: Props) => {
         enableVibrateFallback: true,
         ignoreAndroidSystemSettings: false,
       });
+    }
+    if (!canBrowseProviderOnHome(provider)) {
+      return;
     }
     setActiveExtensionProvider(provider);
   };
@@ -479,11 +555,13 @@ const Extensions = ({navigation, route}: Props) => {
       );
     };
     try {
-      const result = await testProvider(
-        provider.value,
-        handleProgress,
-        controller.signal,
-      );
+      const catalogOnly = isCatalogOnlyProvider(provider);
+      const searchOnly = !hasProviderCapability(provider, 'catalog');
+      const result = catalogOnly || searchOnly
+        ? await testProvider(provider.value, handleProgress, controller.signal, {
+            catalogOnly, searchOnly,
+          })
+        : await testProvider(provider.value, handleProgress, controller.signal);
       if (controller.signal.aborted) return;
       const playableTitle =
         result.episode?.title || result.directLink?.title || 'Direct stream';
@@ -491,14 +569,20 @@ const Extensions = ({navigation, route}: Props) => {
         current
           ? {
               ...current,
-              resultMessage: [
-                `Provider: ${provider.display_name}`,
-                `Catalog: ${result.catalog.title}`,
-                `List: ${result.post.title}`,
-                `Metadata: ${result.metadata.title}`,
-                `Playback: ${playableTitle}`,
-                `Streams: ${result.streams.length}`,
-              ].join('\n'),
+              resultMessage: catalogOnly
+                ? [
+                    `Provider: ${provider.display_name} (Catalog)`,
+                    `Catalog: ${result.catalog.title}`,
+                    `List: ${result.post.title}`,
+                  ].join('\n')
+                : [
+                    `Provider: ${provider.display_name}`,
+                    `Catalog: ${result.catalog.title}`,
+                    `List: ${result.post.title}`,
+                    `Metadata: ${result.metadata?.title || 'OK'}`,
+                    `Playback: ${playableTitle}`,
+                    `Streams: ${result.streams.length}`,
+                  ].join('\n'),
             }
           : current,
       );
@@ -531,37 +615,117 @@ const Extensions = ({navigation, route}: Props) => {
     }
   };
 
-  const refreshProviders = async (sourceAuthor: string) => {
+  const refreshProviders = async (
+    authorsToRefresh?: string[],
+    options?: {selectedAuthors?: string[]; force?: boolean},
+  ) => {
     const request = ++refreshRequest.current;
-    setRefreshing(true);
-    setSourceFailure(null);
-    try {
-      const source = extensionStorage
-        .getProviderSources()
-        .find(item => item.author === sourceAuthor);
+    const finalSelectedAuthors =
+      options?.selectedAuthors ?? readSelectedSources().map(s => s.author);
+    const latest = () => request === refreshRequest.current;
+    const requestedAuthors =
+      authorsToRefresh !== undefined ? authorsToRefresh : finalSelectedAuthors;
+    const force = options?.force ?? true;
 
-      if (!sourceAuthor || !source) {
-        setAvailableProviders([]);
-        return;
-      }
+    const allStoredSources = readAllSources();
+    const sourceByAuthor = new Map(
+      allStoredSources.map(item => [item.author, item]),
+    );
+    const targetSources = requestedAuthors
+      .map(author => sourceByAuthor.get(author))
+      .filter((item): item is ProviderSource => Boolean(item));
 
-      await extensionManager.fetchManifest(source, true);
-      // The manifest is cached by source. An old request must not overwrite
-      // the results panel if the user switched sources while it was loading.
-      if (request !== refreshRequest.current || extensionStorage.getProviderSource()?.author !== sourceAuthor) {
-        return;
-      }
-      loadProviders(sourceAuthor);
-      await checkForUpdates();
-    } catch (error) {
-      if (request === refreshRequest.current && extensionStorage.getProviderSource()?.author === sourceAuthor) {
-        setSourceFailure({
-          author: sourceAuthor,
-          reason: error instanceof Error ? error.message : 'Check your connection and try again.',
+    if (targetSources.length === 0) {
+      setRefreshing(false);
+      loadProviders(finalSelectedAuthors);
+      return;
+    }
+
+    const sourcesToFetch = force
+      ? targetSources
+      : targetSources.filter(source => {
+          const hasCached =
+            extensionStorage.getAvailableProviders(source.author).length > 0;
+          if (!hasCached) {
+            return true;
+          }
+          if (isLocalFileSourceUrl(source.url)) {
+            return false;
+          }
+          return (
+            extensionStorage.isManifestCacheExpired?.(source.author) ?? true
+          );
         });
+
+    if (sourcesToFetch.length === 0) {
+      setRefreshing(false);
+      loadProviders(finalSelectedAuthors);
+      await checkForUpdates(false);
+      return;
+    }
+
+    setRefreshing(true);
+    setSourceFailures(previous => {
+      const next = {...previous};
+      for (const source of sourcesToFetch) delete next[source.author];
+      return next;
+    });
+    try {
+      const results = await Promise.allSettled(
+        sourcesToFetch.map(source =>
+          extensionManager.fetchManifest(source, force),
+        ),
+      );
+
+      if (!latest()) return;
+      // Use current selection after the asynchronous fetch, since another
+      // source may have been selected while the former fetch was in flight.
+      loadProviders(readSelectedSources().map(s => s.author));
+      await checkForUpdates(force);
+      if (!latest()) return;
+
+      const failures = results
+        .map((result, index) =>
+          result.status === 'rejected'
+            ? {source: sourcesToFetch[index], reason: result.reason}
+            : null,
+        )
+        .filter(
+          (entry): entry is {source: ProviderSource; reason: unknown} =>
+            entry !== null,
+        );
+
+      if (failures.length > 0) {
+        setSourceFailures(previous => {
+          const next = {...previous};
+          for (const {source, reason} of failures)
+            next[source.author] = reason instanceof Error ? reason.message :
+              'Failed to refresh providers list. Please check your internet connection.';
+          return next;
+        });
+        // A multi-source refresh also needs a summary identifying each failed
+        // source. Retry remains available on the corresponding inline row.
+        if (sourcesToFetch.length > 1) {
+          const summary = failures.map(({source, reason}) =>
+            `${getProviderSourceDisplayName(source)}: ${reason instanceof Error ? reason.message : 'Failed to refresh providers list.'}`
+          ).join('\n');
+          showDialog('Error', summary, 'error');
+        }
       }
+    } catch (error) {
+      console.error('Refresh error:', error);
+      if (!latest()) return;
+      showDialog(
+        'Error',
+        error instanceof Error
+          ? error.message
+          : 'Failed to refresh providers list. Please check your internet connection.',
+        'error',
+      );
     } finally {
-      if (request === refreshRequest.current) setRefreshing(false);
+      setTimeout(() => {
+        if (latest()) setRefreshing(false);
+      }, 50);
     }
   };
 
@@ -571,7 +735,10 @@ const Extensions = ({navigation, route}: Props) => {
   }, []);
 
   const handleRefresh = async () => {
-    await refreshProviders(activeSourceAuthor);
+    await refreshProviders(selectedSourceAuthors, {
+      selectedAuthors: selectedSourceAuthors,
+      force: true,
+    });
   };
   const currentData = useMemo(() => {
     const allProviders = [
@@ -594,21 +761,32 @@ const Extensions = ({navigation, route}: Props) => {
     return Array.from(providersMap.values()).filter(item => isProviderVisible(item, hideAdultProviders));
   }, [availableProviders, hideAdultProviders, installedProviders]);
 
+  // Each batch is scoped to one selected source. Multiple displayed sources
+  // must never silently mix provider code, or resolve duplicate IDs ambiguously.
+  const bulkChoices = readSelectedSources().map(source => ({
+    source,
+    count: bulkInstallCandidates(availableProviders, installedProviders, source, hideAdultProviders).length,
+  })).filter(choice => choice.count > 0);
+  const openBulk = (source: ProviderSource) => {
+    if (bulkOpenRef.current || individualInstalls.current || refreshing || updatingProvider) return;
+    bulkOpenRef.current = true;
+    setBulkSource({...source});
+  };
   const installedKeys = useMemo(
     () => new Set(installedProviders.map(providerListKey)),
     [installedProviders],
   );
-  const bulkCandidates = bulkInstallCandidates(availableProviders, installedProviders, extensionStorage.getProviderSource(), hideAdultProviders);
-  const openBulk = () => {
-    const source = extensionStorage.getProviderSource();
-    if (!source || bulkOpenRef.current || individualInstalls.current || refreshing || updatingProvider || !bulkCandidates.length) return;
-    bulkOpenRef.current = true;
-    setBulkSource({...source});
-  };
   const updatesByKey = useMemo(
     () => new Map(updateInfos.map(info => [providerListKey(info.provider), info])),
     [updateInfos],
   );
+  const sourceLabelByAuthor = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const source of allSources) {
+      map.set(source.author, getProviderSourceDisplayName(source));
+    }
+    return map;
+  }, [allSources]);
 
   const renderProviderCard = useCallback(
     ({item}: {item: ProviderExtension}) => {
@@ -629,6 +807,12 @@ const Extensions = ({navigation, route}: Props) => {
         <ProviderCard
           provider={item}
           itemKey={itemKey}
+          sourceLabel={
+            item.source?.author
+              ? sourceLabelByAuthor.get(item.source.author) ||
+                item.source.author
+              : item.source?.url
+          }
           installed={isInstalled}
           active={isActive}
           installing={isInstalling}
@@ -650,7 +834,7 @@ const Extensions = ({navigation, route}: Props) => {
                   label: 'Uninstall',
                   variant: 'destructive',
                   testID: `deprecated-uninstall-${item.value}`,
-                  onPress: () => handleUninstallProvider(item),
+                  onPress: () => performUninstallProvider(item),
                 },
               ],
             )
@@ -675,13 +859,19 @@ const Extensions = ({navigation, route}: Props) => {
       updatesByKey,
       providerTestStatuses,
       deprecatedKeys,
+      sourceLabelByAuthor,
       primary,
     ],
   );
 
+  const emptySubtitle =
+    allSources.length > 0 && selectedSourceAuthors.length === 0
+      ? 'Select at least one provider source to view available providers'
+      : 'Add or refresh a source to check for available providers';
+
   return (
     <TVFocusGuide autoFocus={true} trapFocusRight={true} trapFocusDown={true} style={{flex: 1}}>
-      <View style={{flex: 1, height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: isTV ? 24 : 10 + topInset}}>
+      <View style={{flex: 1, height: '100%', width: '100%', backgroundColor: colors.background, paddingTop: isTV ? 40 : 20 + topInset}}>
 
         <View className="flex-row items-center justify-between px-4 pb-4 pt-2">
           <TVFocusable
@@ -692,7 +882,7 @@ const Extensions = ({navigation, route}: Props) => {
             accessibilityRole="button"
             accessibilityLabel="Back to settings"
             onPress={goBackToSettings}
-            borderRadius={5}
+            borderRadius={16}
             focusScale={1.12}
             style={{
               height: 48,
@@ -700,25 +890,19 @@ const Extensions = ({navigation, route}: Props) => {
               alignItems: 'center',
               justifyContent: 'center',
               backgroundColor: colors.surfaceContainerHigh,
-              borderRadius: 5,
+              borderRadius: 16,
             }}>
             <FontAwesome6 name="arrow-left" size={20} color={colors.onSurface} />
           </TVFocusable>
           <View className="mx-4 flex-1">
-            <CopperSettingsHeading
-              index="04"
-              label="SOURCES"
-              title="Provider Manager"
-              description="Install, update, and test providers"
-            />
-          </View>
+            <CopperSettingsHeading index="04" label="SOURCES" title="Provider Manager"
+              description="Install, update, and test providers" />
+        </View>
         <TVFocusable
           accessibilityRole="button"
           accessibilityLabel="Refresh providers"
           onPress={handleRefresh}
-          disabled={refreshing}
-          accessibilityState={{busy: refreshing}}
-          borderRadius={5}
+          borderRadius={16}
           focusScale={1.12}
           style={{
             height: 48,
@@ -726,7 +910,7 @@ const Extensions = ({navigation, route}: Props) => {
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: colors.surfaceContainerHigh,
-            borderRadius: 5,
+            borderRadius: 16,
           }}>
           <MaterialCommunityIcons
             name="refresh"
@@ -738,12 +922,15 @@ const Extensions = ({navigation, route}: Props) => {
       <ProviderSourceManager
         visible
         primary={primary}
+        sourcesRevision={sourcesRevision}
         pendingSource={route.params?.addSource}
         pendingSourceRequestId={route.params?.requestId}
         onSourceChanged={async (
-          source: ProviderSource | undefined,
+          sources: ProviderSource[],
           options?: {
             skipRefresh?: boolean;
+            refreshAuthors?: string[];
+            forceRefresh?: boolean;
             clearedProviderValues?: string[];
             autoInstalledProvider?: ProviderExtension;
           },
@@ -751,87 +938,94 @@ const Extensions = ({navigation, route}: Props) => {
           for (const value of options?.clearedProviderValues || []) {
             providerManager.clearProviderState(value);
           }
-          const author = source?.author || '';
-          // Even an installed local import invalidates the previous network refresh.
+          const nextAuthors = sources.map(item => item.author);
+          // Invalidate stale refresh UI before changing selected sources.
           refreshRequest.current += 1;
-          setSourceFailure(null);
           setRefreshing(false);
-          setActiveSourceAuthor(author);
-          loadProviders(author);
+          setSourceFailures({});
+          loadProviders(nextAuthors);
           if (options?.autoInstalledProvider) {
             const installed = extensionStorage.getInstalledProviders() || [];
             const current = useContentStore.getState().provider;
             const currentIsInstalled = installed.some(item =>
               isSameProvider(item, current),
             );
-            if (!current?.value || !currentIsInstalled) {
+            if (
+              canBrowseProviderOnHome(options.autoInstalledProvider) &&
+              (!current?.value || !currentIsInstalled)
+            ) {
               setActiveExtensionProvider(options.autoInstalledProvider);
             }
           }
           if (!options?.skipRefresh) {
-            await refreshProviders(author);
+            await refreshProviders(options?.refreshAuthors ?? nextAuthors, {
+              selectedAuthors: nextAuthors,
+              force: options?.forceRefresh ?? true,
+            });
           }
         }}
       />
 
-      {sourceFailure?.author === activeSourceAuthor && (
-        <TVFocusable
-          accessibilityRole="button"
-          accessibilityLabel="Retry loading the current provider source"
-          onPress={handleRefresh}
-          borderRadius={5}
-          focusScale={1.02}
-          style={{
-            alignItems: 'center',
-            flexDirection: 'row',
-            gap: 12,
-            marginTop: 12,
-            marginHorizontal: 20,
-            minHeight: 50,
-            padding: 12,
-            backgroundColor: colors.errorContainer,
-            borderColor: colors.onErrorContainer,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderRadius: 5,
-          }}>
+      {selectedSourceAuthors.filter(author => sourceFailures[author]).map(author => (
+        <TVFocusable key={author} accessibilityRole="button"
+          accessibilityLabel={selectedSourceAuthors.length === 1 ? 'Retry loading the current provider source' :
+            `Retry loading source ${sourceLabelByAuthor.get(author) || author}`}
+          onPress={() => refreshProviders([author], {force: true})} borderRadius={5}
+          style={{alignItems: 'center', flexDirection: 'row', gap: 12,
+            marginTop: 12, marginHorizontal: 20, minHeight: 50, padding: 12,
+            backgroundColor: colors.errorContainer, borderRadius: 5}}>
           <MaterialCommunityIcons name="alert-circle-outline" size={20} color={colors.onErrorContainer} />
           <View style={{flex: 1}} accessibilityLiveRegion="polite">
-            <AppText role="labelLargeEmphasized" style={{color: colors.onErrorContainer}}>Couldn’t load source</AppText>
-            <AppText role="bodySmall" numberOfLines={2} style={{color: colors.onErrorContainer}}>{sourceFailure.reason}</AppText>
+            <AppText role="labelLargeEmphasized" style={{color: colors.onErrorContainer}}>
+              Couldn't load {sourceLabelByAuthor.get(author) || author}
+            </AppText>
+            <AppText role="bodySmall" numberOfLines={2} style={{color: colors.onErrorContainer}}>
+              {sourceFailures[author]}
+            </AppText>
           </View>
           <AppText role="labelMediumEmphasized" style={{color: colors.onErrorContainer}}>Retry</AppText>
         </TVFocusable>
-      )}
-      <View style={{marginTop: 22, paddingHorizontal: 20}}>
-        <SettingsSectionHeading
-          title="Available providers"
-          headerAction={
-            <AppText role="labelMediumEmphasized" style={{color: colors.primary, fontVariant: ['tabular-nums']}}>
-              {String(currentData.length).padStart(2, '0')}
-            </AppText>
-          }
-        />
+      ))}
+      <View className="mb-1 mt-6 flex-row items-center justify-between px-5">
+        <AppText role="titleLargeEmphasized" className="text-m3-on-background">
+          Available providers
+        </AppText>
+        <View
+          className="min-w-9 items-center px-2.5 py-1.5"
+          style={{
+            backgroundColor: colors.secondaryContainer,
+            borderRadius: 14,
+          }}>
+          <AppText
+            role="labelMediumEmphasized"
+            style={{color: colors.onSecondaryContainer}}>
+            {currentData.length}
+          </AppText>
+        </View>
       </View>
 
-      {bulkCandidates.length > 0 && (
+      {bulkChoices.map(({source, count}, index) => (
         <TVFocusable
-          testID="open-bulk-provider-install"
+          key={source.author}
+          testID={index === 0 ? 'open-bulk-provider-install' : `open-bulk-provider-install-${source.author}`}
           accessibilityRole="button"
-          accessibilityLabel="Bulk install providers"
+          accessibilityLabel={bulkChoices.length === 1 ? 'Bulk install providers' : `Bulk install providers from ${getProviderSourceDisplayName(source)}`}
           disabled={!!installingProvider || !!updatingProvider || refreshing}
-          onPress={openBulk}
+          onPress={() => openBulk(source)}
           borderRadius={5}
           style={{marginTop: 8, marginHorizontal: 20, minHeight: 48, paddingHorizontal: 14,
             flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 5,
             backgroundColor: colors.surfaceContainerHigh}}>
-          <MaterialCommunityIcons name="checkbox-multiple-marked-outline" size={22} color={primary}/>
-          <AppText role="labelLargeEmphasized" style={{color: colors.onSurface, flex: 1}}>Select providers to install</AppText>
-          <AppText role="labelMediumEmphasized" style={{color: primary}}>{bulkCandidates.length}</AppText>
+          <MaterialCommunityIcons name="checkbox-multiple-marked-outline" size={22} color={primary} />
+          <AppText role="labelLargeEmphasized" style={{color: colors.onSurface, flex: 1}}>
+            {bulkChoices.length === 1 ? 'Select providers to install' : `Install from ${getProviderSourceDisplayName(source)}`}
+          </AppText>
+          <AppText role="labelMediumEmphasized" style={{color: primary}}>{count}</AppText>
         </TVFocusable>
-      )}
+      ))}
       {bulkSource && <BulkProviderInstaller source={bulkSource} available={availableProviders}
         installed={installedProviders} onChanged={() => loadProviders()}
-        onClose={() => { bulkOpenRef.current = false; setBulkSource(null); loadProviders(); }} />}
+        onClose={() => {bulkOpenRef.current = false; setBulkSource(null); loadProviders();}} />}
       {/* Keep all TV focus targets attached; window phone cards. */}
       {isTV ? (
 <ScrollView
@@ -866,7 +1060,7 @@ const Extensions = ({navigation, route}: Props) => {
             <AppText
               role="bodyMedium"
               className="mt-2 px-8 text-center text-m3-on-surface-variant">
-              Add or refresh a source to check for available providers
+              {emptySubtitle}
             </AppText>
           </View>
         ) : (
@@ -905,7 +1099,7 @@ const Extensions = ({navigation, route}: Props) => {
             <AppText
               role="bodyMedium"
               className="mt-2 px-8 text-center text-m3-on-surface-variant">
-              Add or refresh a source to check for available providers
+              {emptySubtitle}
             </AppText>
           </View>}
         refreshControl={

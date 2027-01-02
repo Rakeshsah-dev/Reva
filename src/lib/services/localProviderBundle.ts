@@ -1,3 +1,4 @@
+import {parseLinkIdentity} from '../utils/providerLinks';
 import type * as DocumentPickerType from 'expo-document-picker';
 import type * as FileSystemType from 'expo-file-system/legacy';
 import {
@@ -7,7 +8,15 @@ import {
   type ProviderSource,
 } from '../storage/extensionStorage';
 import {createProviderSource, isValidProviderPath} from '../utils/helpers';
-import {manifestEntries, readCapabilities, requiredModules, type ProviderCapability} from '../providers/compatibility';
+import {
+  extractManifestArrayItems,
+  normalizeSourceName,
+} from '../providers/providerSources';
+import {
+  getRequiredProviderModuleFiles,
+  normalizeProviderCapabilities,
+  type ProviderCapability,
+} from '../providers/capabilities';
 import {validateProviderModuleSet} from './providerVersion';
 
 const getFileSystem = (): typeof FileSystemType | null => {
@@ -137,16 +146,19 @@ const resolveBundleSource = (
   fileName?: string,
 ): {source: ProviderSource; isRemoteBacked: boolean} => {
   const rawSource = data.source;
+  const topLevelName = normalizeSourceName(data.name);
 
   if (typeof rawSource === 'string' && rawSource.trim()) {
+    const created = createProviderSource(rawSource);
     return {
-      source: createProviderSource(rawSource),
+      source: topLevelName ? {...created, name: topLevelName} : created,
       isRemoteBacked: true,
     };
   }
 
   if (rawSource && typeof rawSource === 'object' && !Array.isArray(rawSource)) {
     const obj = rawSource as Record<string, unknown>;
+    const sourceName = normalizeSourceName(obj.name) ?? topLevelName;
     const rawUrl =
       typeof obj.manifestUrl === 'string' && obj.manifestUrl.trim()
         ? obj.manifestUrl.trim()
@@ -169,13 +181,15 @@ const resolveBundleSource = (
           ...normalized,
           author: customAuthor || normalized.author,
           ...(manifestUrl ? {manifestUrl} : {}),
+          ...(sourceName ? {name: sourceName} : {}),
         },
         isRemoteBacked: true,
       };
     }
 
+    const local = deriveLocalSource(fileName, customAuthor);
     return {
-      source: deriveLocalSource(fileName, customAuthor),
+      source: sourceName ? {...local, name: sourceName} : local,
       isRemoteBacked: false,
     };
   }
@@ -199,13 +213,15 @@ const resolveBundleSource = (
       source: {
         ...normalized,
         author: topLevelAuthor || normalized.author,
+        ...(topLevelName ? {name: topLevelName} : {}),
       },
       isRemoteBacked: true,
     };
   }
 
+  const local = deriveLocalSource(fileName, topLevelAuthor);
   return {
-    source: deriveLocalSource(fileName, topLevelAuthor),
+    source: topLevelName ? {...local, name: topLevelName} : local,
     isRemoteBacked: false,
   };
 };
@@ -241,7 +257,8 @@ const validateModulesObject = (
     modules[key] = value;
   }
 
-  const missing = requiredModules(capabilities).filter(key => !modules[key]);
+  const required = getRequiredProviderModuleFiles(capabilities);
+  const missing = required.filter(key => !modules[key as ModuleKey]);
   if (missing.length > 0) {
     throw new Error(
       `Provider "${providerValue}" is missing required modules: ${missing.join(', ')}`,
@@ -295,7 +312,7 @@ const normalizeProviderEntry = (
     throw new Error(`Provider "${value}" has an invalid path`);
   }
 
-  const capabilities = readCapabilities(item.capabilities);
+  const capabilities = normalizeProviderCapabilities(item.capabilities);
   const rawModules = item.modules !== undefined ? item.modules : fallbackModules;
   const modules =
     rawModules !== undefined
@@ -307,7 +324,9 @@ const normalizeProviderEntry = (
     display_name: displayName,
     disabled: Boolean(item.disabled),
     adult: item.adult === true,
+    ...(item.disableCache === true ? {disableCache: true} : {}),
     ...(capabilities ? {capabilities} : {}),
+    linkIdentity: parseLinkIdentity(item.linkIdentity),
     source: {author: source.author, url: source.url},
     version,
     icon: typeof item.icon === 'string' ? item.icon : '',
@@ -336,10 +355,14 @@ export const parseProviderBundleJson = (
   }
 
   if (Array.isArray(parsed)) {
-    const source = deriveLocalSource(fileName);
+    const {items, name: manifestName} = extractManifestArrayItems(parsed);
+    const baseSource = deriveLocalSource(fileName);
+    const source = manifestName
+      ? {...baseSource, name: manifestName}
+      : baseSource;
     const providers: ProviderExtension[] = [];
     const modulesByValue: Record<string, ProviderModulesMap> = {};
-    for (const entry of manifestEntries(parsed)) {
+    for (const entry of items) {
       const {extension, modules} = normalizeProviderEntry(entry, source);
       providers.push(extension);
       if (modules) {
@@ -368,18 +391,32 @@ export const parseProviderBundleJson = (
     );
   }
 
-  const {source, isRemoteBacked} = resolveBundleSource(obj, fileName);
+  const {source: resolvedSource, isRemoteBacked} = resolveBundleSource(
+    obj,
+    fileName,
+  );
+  let source = resolvedSource;
   const providers: ProviderExtension[] = [];
   const modulesByValue: Record<string, ProviderModulesMap> = {};
   const seenValues = new Set<string>();
 
-  const rawList = Array.isArray(obj.providers)
-    ? manifestEntries(obj)
-    : obj.provider && typeof obj.provider === 'object'
-      ? [obj.provider]
-      : typeof obj.value === 'string'
-        ? [obj]
-        : [];
+  let metaName: string | undefined;
+  let rawList: unknown[];
+  if (Array.isArray(obj.providers)) {
+    const extracted = extractManifestArrayItems(obj.providers);
+    rawList = extracted.items;
+    metaName = extracted.name;
+  } else if (obj.provider && typeof obj.provider === 'object') {
+    rawList = [obj.provider];
+  } else if (typeof obj.value === 'string') {
+    rawList = [obj];
+  } else {
+    rawList = [];
+  }
+
+  if (!source.name && metaName) {
+    source = {...source, name: metaName};
+  }
 
   for (const entry of rawList) {
     const fallbackModules =
@@ -440,12 +477,12 @@ export const saveLocalProviderBundle = async (
       JSON.stringify(providers),
     );
 
-    const versionByValue = new Map(providers.map(p => [p.value, p.version]));
+    const byValue = new Map(providers.map(p => [p.value, p]));
     for (const [value, modules] of Object.entries(modulesByValue)) {
       const payload: StoredBundledModules = {
         value,
-        version: versionByValue.get(value) || '1.0',
-        capabilities: providers.find(p => p.value === value)?.capabilities,
+        capabilities: byValue.get(value)?.capabilities,
+        version: byValue.get(value)?.version || '1.0',
         modules,
       };
       await FileSystem.writeAsStringAsync(
@@ -506,7 +543,7 @@ export const readLocalBundledModules = async (
     if (expectedVersion && parsed.version !== expectedVersion) {
       return null;
     }
-    validateModulesObject(parsed.modules, providerValue, parsed.version, readCapabilities(parsed.capabilities));
+    validateModulesObject(parsed.modules, providerValue, parsed.version, normalizeProviderCapabilities(parsed.capabilities));
     return {
       value: providerValue,
       sourceAuthor,
@@ -567,6 +604,7 @@ export const importLocalProviderBundle = async (
     source.author,
     source.url,
     source.manifestUrl,
+    source.name,
   );
   extensionStorage.setDefaultProviderSource(source.author);
 
